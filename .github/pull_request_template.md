@@ -14,4 +14,4 @@
 
 - [ ] `dotnet build LocalCompanion.csproj -c Debug -p:Platform=x64` が通る
 - [ ] （Core を触った場合）`dotnet test tests/LocalCompanion.Core.Tests/LocalCompanion.Core.Tests.csproj` が通る
-- [ ] 公開向け文案（README / UI）に個人パス・恋愛ネタ等を入れていない
+- [ ] 公開向け文案（README / UI）に個人のパスを入れていない
