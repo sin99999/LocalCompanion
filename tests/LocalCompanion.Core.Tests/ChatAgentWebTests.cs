@@ -117,6 +117,8 @@ public sealed class ChatUrlHostGuardTests
     [InlineData("http://127.0.0.1/")]
     [InlineData("http://192.168.1.1/")]
     [InlineData("http://10.0.0.5/")]
+    [InlineData("http://100.64.0.1/")]
+    [InlineData("http://100.127.255.254/")]
     [InlineData("http://172.16.0.1/")]
     [InlineData("http://169.254.169.254/latest")]
     [InlineData("http://metadata.google.internal/")]
@@ -130,6 +132,10 @@ public sealed class ChatUrlHostGuardTests
     {
         Assert.True(ChatUrlHostGuard.IsBlockedAddress(IPAddress.Loopback));
         Assert.True(ChatUrlHostGuard.IsBlockedAddress(IPAddress.Parse("10.1.2.3")));
+        Assert.True(ChatUrlHostGuard.IsBlockedAddress(IPAddress.Parse("100.64.0.1")));
+        Assert.True(ChatUrlHostGuard.IsBlockedAddress(IPAddress.Parse("100.127.255.254")));
+        Assert.False(ChatUrlHostGuard.IsBlockedAddress(IPAddress.Parse("100.63.255.254")));
+        Assert.False(ChatUrlHostGuard.IsBlockedAddress(IPAddress.Parse("100.128.0.1")));
         Assert.False(ChatUrlHostGuard.IsBlockedAddress(IPAddress.Parse("8.8.8.8")));
     }
 }

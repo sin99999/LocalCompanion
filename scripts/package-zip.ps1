@@ -57,10 +57,26 @@ function Test-DistributionFolder {
         }
     }
 
-    foreach ($rel in @("AGENTS.md", ".cursor", "appsettings.local.json", "data", "tools")) {
+    foreach ($rel in @("AGENTS.md", ".cursor", ".env", "appsettings.local.json", "remote-access.json", "remote-access.dat", "data", "tools")) {
         $full = Join-Path $Folder $rel
         if (Test-Path $full) {
             throw "配布フォルダに開発者向けファイル／個人データが含まれています: $rel"
+        }
+    }
+
+    Get-ChildItem -Path $Folder -Include ".env*", "remote-access.*", "*.jks", "*.keystore" -Recurse -File -Force -ErrorAction SilentlyContinue |
+        ForEach-Object { throw "配布フォルダに秘密設定ファイルが含まれています: $($_.FullName.Substring($Folder.Length).TrimStart('\','/'))" }
+
+    $distSettings = Join-Path $Folder "appsettings.json"
+    $distSettingsRaw = Get-Content -LiteralPath $distSettings -Raw -Encoding UTF8
+    $distIpMatches = [regex]::Matches($distSettingsRaw, '(?<![0-9.])(\d{1,3}(?:\.\d{1,3}){3})(?![0-9.])')
+    foreach ($m in $distIpMatches) {
+        $ipText = $m.Groups[1].Value
+        $parsedIp = $null
+        if (-not [System.Net.IPAddress]::TryParse($ipText, [ref]$parsedIp)) { continue }
+        if ($parsedIp.AddressFamily -ne [System.Net.Sockets.AddressFamily]::InterNetwork) { continue }
+        if ($ipText -ne '127.0.0.1') {
+            throw "配布フォルダの appsettings.json にループバック以外の IP アドレスが含まれています: $ipText"
         }
     }
 

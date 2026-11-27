@@ -67,6 +67,9 @@ internal static class ChatUrlHostGuard
             // 10.0.0.0/8
             if (bytes[0] == 10)
                 return true;
+            // 100.64.0.0/10 (Carrier-Grade NAT / Tailscale)
+            if (bytes[0] == 100 && bytes[1] >= 64 && bytes[1] <= 127)
+                return true;
             // 172.16.0.0/12
             if (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31)
                 return true;

@@ -116,6 +116,30 @@ function Test-PublicAppsettings {
             throw "公開向け appsettings に絶対パスが含まれています ($($entry.Section).$($entry.Name)): $value"
         }
     }
+
+    $rawText = Get-Content -LiteralPath $SettingsPath -Raw -Encoding UTF8
+    $ipMatches = [regex]::Matches($rawText, '(?<![0-9.])(\d{1,3}(?:\.\d{1,3}){3})(?![0-9.])')
+    foreach ($m in $ipMatches) {
+        $ipText = $m.Groups[1].Value
+        $parsedIp = $null
+        if (-not [System.Net.IPAddress]::TryParse($ipText, [ref]$parsedIp)) { continue }
+        if ($parsedIp.AddressFamily -ne [System.Net.Sockets.AddressFamily]::InterNetwork) { continue }
+        if ($ipText -ne '127.0.0.1') {
+            throw "公開向け appsettings にループバック以外の IP アドレスが含まれています: $ipText"
+        }
+    }
+
+    if ($json.PSObject.Properties['RemoteAccess'] -and $null -ne $json.RemoteAccess) {
+        $ra = $json.RemoteAccess
+        if ($ra.PSObject.Properties['Enabled'] -and $ra.Enabled -eq $true) {
+            throw "公開向け appsettings で RemoteAccess.Enabled が有効になっています。"
+        }
+        foreach ($secretKey in @('Token', 'ApiKey', 'Secret', 'SharedSecret')) {
+            if ($ra.PSObject.Properties[$secretKey] -and -not [string]::IsNullOrWhiteSpace([string]$ra.$secretKey)) {
+                throw "公開向け appsettings の RemoteAccess.$secretKey が空ではありません。"
+            }
+        }
+    }
 }
 
 Write-Host "=== publish LocalCompanion WinUI ($Platform / $Configuration) ===" -ForegroundColor Cyan
