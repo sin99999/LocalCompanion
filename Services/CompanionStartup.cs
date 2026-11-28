@@ -84,6 +84,15 @@ public static class CompanionStartup
         {
             try
             {
+                AppServices.Get<RemoteDoorService>().StopOnExit();
+            }
+            catch
+            {
+                /* 終了処理中の DI 失敗は無視 */
+            }
+
+            try
+            {
                 AppServices.Get<VoicevoxLifecycleService>().StopManagedEngineOnExit();
             }
             catch

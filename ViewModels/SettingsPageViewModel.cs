@@ -28,6 +28,8 @@ public partial class SettingsPageViewModel : ObservableObject
     private readonly RuntimeHealthService _health;
     private readonly MemoryService _memory;
     private readonly McpDoorService _mcpDoor;
+    private readonly RemoteAccessSettingsStore _remoteSettings;
+    private readonly RemoteDoorService _remoteDoor;
     private int _voicevoxLoadGeneration;
     private bool _suppressVoicevoxSave;
     private CancellationTokenSource? _voicevoxSliderSaveCts;
@@ -48,7 +50,9 @@ public partial class SettingsPageViewModel : ObservableObject
         AppAppearanceService appearance,
         RuntimeHealthService health,
         MemoryService memory,
-        McpDoorService mcpDoor)
+        McpDoorService mcpDoor,
+        RemoteAccessSettingsStore remoteSettings,
+        RemoteDoorService remoteDoor)
     {
         _paths = paths;
         _models = models;
@@ -66,6 +70,8 @@ public partial class SettingsPageViewModel : ObservableObject
         _health = health;
         _memory = memory;
         _mcpDoor = mcpDoor;
+        _remoteSettings = remoteSettings;
+        _remoteDoor = remoteDoor;
         InitializeLocalization();
         RefreshSliderLabels();
         RefreshChatFontChoices();

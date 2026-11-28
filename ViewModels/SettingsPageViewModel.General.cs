@@ -223,6 +223,7 @@ public partial class SettingsPageViewModel
     private void LoadGeneralSettings()
     {
         ApplyGeneralForm(_appearance.Current);
+        LoadRemoteSettings();
     }
 
     private void RefreshChatFontChoices()
@@ -265,6 +266,7 @@ public partial class SettingsPageViewModel
         OnPropertyChanged(nameof(UiSpeechInputEnabled));
         OnPropertyChanged(nameof(UiSpeechInputEnabledHint));
         ApplyMcpLocalizedUi();
+        ApplyRemoteLocalizedUi();
     }
 
     private void ApplyMcpLocalizedUi()

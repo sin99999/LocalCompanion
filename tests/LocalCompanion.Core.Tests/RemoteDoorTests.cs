@@ -1,0 +1,386 @@
+using System.IO.Compression;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using LocalCompanion.Localization;
+using LocalCompanion.Models;
+using LocalCompanion.Services;
+using Xunit;
+
+namespace LocalCompanion.Core.Tests;
+
+public sealed class RemoteDoorPolicyTests
+{
+    [Theory]
+    [InlineData("127.0.0.1", true)]
+    [InlineData("100.64.0.1", true)]
+    [InlineData("100.127.255.254", true)]
+    [InlineData("192.168.1.20", true)]
+    [InlineData("10.0.0.8", true)]
+    [InlineData("172.16.0.1", true)]
+    [InlineData("172.31.255.254", true)]
+    [InlineData("0.0.0.0", false)]
+    [InlineData("8.8.8.8", false)]
+    [InlineData("100.63.255.254", false)]
+    [InlineData("100.128.0.1", false)]
+    [InlineData("172.15.0.1", false)]
+    [InlineData("172.32.0.1", false)]
+    [InlineData("localhost", false)]
+    [InlineData("::1", false)]
+    [InlineData("", false)]
+    public void IsAllowedBindAddress_EnforcesSafeAddresses(string address, bool expected)
+    {
+        var ok = RemoteDoorPolicy.IsAllowedBindAddress(address, out var parsed);
+        Assert.Equal(expected, ok);
+        Assert.Equal(expected, parsed is not null);
+    }
+
+    [Fact]
+    public void Refusal_BlocksDangerousAndInvalidMessages()
+    {
+        Assert.NotNull(RemoteDoorPolicy.Refusal(""));
+        Assert.NotNull(RemoteDoorPolicy.Refusal("   "));
+        Assert.NotNull(RemoteDoorPolicy.Refusal(new string('a', RemoteDoorPolicy.MaxMessageChars + 1)));
+        Assert.NotNull(RemoteDoorPolicy.Refusal("この内容をデスクトップにメモ.txtで保存して"));
+        Assert.NotNull(RemoteDoorPolicy.Refusal("キャラクター設定の口調を変更して保存して"));
+        Assert.Null(RemoteDoorPolicy.Refusal("こんにちは、今日の天気はどう？"));
+    }
+
+    [Fact]
+    public void TryValidatePresetFileName_BlocksTraversalAndUnknown()
+    {
+        var registered = new[]
+        {
+            new CharacterPresetInfo("akari.json", "アカリ"),
+            new CharacterPresetInfo("minato.json", "ミナト"),
+        };
+
+        Assert.True(RemoteDoorPolicy.TryValidatePresetFileName(null, registered, out var def));
+        Assert.Equal(CharacterPresetService.NoneSelection, def);
+
+        Assert.True(RemoteDoorPolicy.TryValidatePresetFileName("AKARI.JSON", registered, out var matched));
+        Assert.Equal("akari.json", matched);
+
+        Assert.False(RemoteDoorPolicy.TryValidatePresetFileName("../akari.json", registered, out _));
+        Assert.False(RemoteDoorPolicy.TryValidatePresetFileName("sub/akari.json", registered, out _));
+        Assert.False(RemoteDoorPolicy.TryValidatePresetFileName("unknown.json", registered, out _));
+    }
+
+    [Fact]
+    public void VerifyBearerHeader_RequiresMatchingLongToken()
+    {
+        var token = RemoteDoorPolicy.GenerateToken();
+        Assert.True(token.Length >= RemoteDoorPolicy.MinTokenLength);
+        Assert.True(RemoteDoorPolicy.VerifyBearerHeader($"Bearer {token}", token));
+        Assert.False(RemoteDoorPolicy.VerifyBearerHeader($"Bearer {token}x", token));
+        Assert.False(RemoteDoorPolicy.VerifyBearerHeader($"Basic {token}", token));
+        Assert.False(RemoteDoorPolicy.VerifyBearerHeader(null, token));
+        Assert.False(RemoteDoorPolicy.VerifyBearerHeader("Bearer short", "short"));
+    }
+}
+
+public sealed class RemoteAccessSettingsStoreTests
+{
+    [Fact]
+    public void SaveAndLoad_EncryptsWithDpapiAndNormalizesUnsafeBind()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "lc-remote-store-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new RemoteAccessSettingsStore(dir);
+            var initial = store.Load();
+            Assert.False(initial.Enabled);
+            Assert.Equal("127.0.0.1", initial.BindAddress);
+            Assert.Equal(8787, initial.Port);
+            Assert.Equal("", initial.Token);
+
+            var saved = store.Save(new RemoteAccessSettingsDto
+            {
+                Enabled = true,
+                BindAddress = "0.0.0.0", // 危険アドレスは 127.0.0.1 に落ちる
+                Port = 8789,
+                Token = "",
+                AllowMemoryAndRag = true,
+                AllowVoicevox = false,
+            });
+
+            Assert.True(saved.Enabled);
+            Assert.Equal("127.0.0.1", saved.BindAddress);
+            Assert.Equal(8789, saved.Port);
+            Assert.True(saved.Token.Length >= RemoteDoorPolicy.MinTokenLength);
+
+            // ディスク上の生データに平文トークンが含まれないこと
+            var rawBytes = File.ReadAllBytes(store.FilePath);
+            var rawUtf8 = Encoding.UTF8.GetString(rawBytes);
+            Assert.DoesNotContain(saved.Token, rawUtf8, StringComparison.Ordinal);
+
+            var reloaded = store.Load();
+            Assert.True(reloaded.Enabled);
+            Assert.Equal(saved.Token, reloaded.Token);
+            Assert.Equal(8789, reloaded.Port);
+            Assert.True(reloaded.AllowMemoryAndRag);
+            Assert.False(reloaded.AllowVoicevox);
+
+            // 破損時は安全既定値に戻る
+            File.WriteAllBytes(store.FilePath, new byte[] { 1, 2, 3, 4, 5 });
+            var recovered = store.Load();
+            Assert.False(recovered.Enabled);
+            Assert.Equal("127.0.0.1", recovered.BindAddress);
+            Assert.Equal("", recovered.Token);
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+                Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void UserDataBackup_ExcludesRemoteAccessSecrets()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "lc-backup-sec-" + Guid.NewGuid().ToString("N"));
+        var zipPath = Path.Combine(Path.GetTempPath(), "lc-backup-sec-" + Guid.NewGuid().ToString("N") + ".zip");
+        try
+        {
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "app-settings.json"), "{}");
+            File.WriteAllBytes(Path.Combine(dir, RemoteAccessSettingsStore.FileName), new byte[] { 9, 8, 7 });
+            File.WriteAllText(Path.Combine(dir, "remote-access.json"), "{\"token\":\"secret\"}");
+            File.WriteAllText(Path.Combine(dir, ".env"), "SECRET=12345678");
+
+            var count = UserDataBackup.ExportToZip(dir, zipPath);
+            Assert.Equal(1, count);
+
+            using var archive = ZipFile.OpenRead(zipPath);
+            var names = archive.Entries.Select(e => e.FullName).ToArray();
+            Assert.Contains("app-settings.json", names);
+            Assert.DoesNotContain(RemoteAccessSettingsStore.FileName, names);
+            Assert.DoesNotContain("remote-access.json", names);
+            Assert.DoesNotContain(".env", names);
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+                Directory.Delete(dir, recursive: true);
+            if (File.Exists(zipPath))
+                File.Delete(zipPath);
+        }
+    }
+}
+
+public sealed class RemoteHttpHostTests
+{
+    private sealed class FakeRemoteHandler : IRemoteDoorHandler
+    {
+        public bool VoicevoxEnabled { get; set; } = true;
+        public string? LastPreset { get; private set; }
+        public int ChatCalls { get; private set; }
+
+        public Task<RemoteHealthResponse> GetHealthAsync(CancellationToken ct) =>
+            Task.FromResult(new RemoteHealthResponse("ok", "LocalCompanion", true, VoicevoxEnabled, false, 2));
+
+        public Task<RemoteCharactersResponse> GetCharactersAsync(CancellationToken ct) =>
+            Task.FromResult(new RemoteCharactersResponse(new[]
+            {
+                new RemoteCharacterItem("", "AI", true),
+                new RemoteCharacterItem("akari.json", "アカリ", false),
+            }));
+
+        public async IAsyncEnumerable<ChatStreamChunkDto> StreamChatAsync(
+            RemoteChatRequest request,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+        {
+            ChatCalls++;
+            LastPreset = request.PresetFileName;
+            await Task.Yield();
+            yield return new ChatStreamChunkDto("content", "こん");
+            yield return new ChatStreamChunkDto("content", "にちは");
+            yield return new ChatStreamChunkDto("done", "こんにちは", CharacterName: "アカリ", Done: true);
+        }
+
+        public Task<byte[]> SynthesizeTtsAsync(RemoteTtsRequest request, CancellationToken ct)
+        {
+            if (!VoicevoxEnabled)
+                throw new RemoteDoorException(403, "VOICEVOX remote access is disabled.");
+            return Task.FromResult(new byte[] { (byte)'R', (byte)'I', (byte)'F', (byte)'F', 0, 0, 0, 0 });
+        }
+    }
+
+    [Fact]
+    public async Task Host_EnforcesAuth_StreamsChat_AndSynthesizesTts()
+    {
+        var token = RemoteDoorPolicy.GenerateToken();
+        var handler = new FakeRemoteHandler();
+        await using var host = new RemoteHttpHost(IPAddress.Loopback, 0, token, handler);
+        host.Start();
+
+        var baseUrl = $"http://127.0.0.1:{host.BoundPort}";
+        using var http = new HttpClient();
+
+        // 1. 認証なし -> 401
+        using (var noAuth = await http.GetAsync($"{baseUrl}/api/remote/health"))
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, noAuth.StatusCode);
+        }
+
+        // 2. 偽トークン -> 401
+        using (var badReq = new HttpRequestMessage(HttpMethod.Get, $"{baseUrl}/api/remote/health"))
+        {
+            badReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "wrong-token-12345678901234567890");
+            using var badResp = await http.SendAsync(badReq);
+            Assert.Equal(HttpStatusCode.Unauthorized, badResp.StatusCode);
+        }
+
+        // 3. 正しい認証で health / characters / unknown path
+        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        using (var healthResp = await http.GetAsync($"{baseUrl}/api/remote/health"))
+        {
+            Assert.Equal(HttpStatusCode.OK, healthResp.StatusCode);
+            Assert.Contains("nosniff", healthResp.Headers.GetValues("X-Content-Type-Options"));
+            var body = await healthResp.Content.ReadAsStringAsync();
+            using var doc = JsonDocument.Parse(body);
+            Assert.Equal("ok", doc.RootElement.GetProperty("status").GetString());
+            Assert.Equal(2, doc.RootElement.GetProperty("characterCount").GetInt32());
+        }
+
+        using (var charsResp = await http.GetAsync($"{baseUrl}/api/remote/characters"))
+        {
+            Assert.Equal(HttpStatusCode.OK, charsResp.StatusCode);
+            var body = await charsResp.Content.ReadAsStringAsync();
+            Assert.Contains("akari.json", body);
+        }
+
+        using (var unknownResp = await http.GetAsync($"{baseUrl}/v1/models"))
+        {
+            Assert.Equal(HttpStatusCode.NotFound, unknownResp.StatusCode);
+        }
+
+        // 4. ファイル保存依頼 -> 400 でハンドラ呼び出し前に遮断
+        using (var exportContent = new StringContent(
+                   JsonSerializer.Serialize(new { message = "デスクトップにtest.txtを保存して" }),
+                   Encoding.UTF8,
+                   "application/json"))
+        using (var exportResp = await http.PostAsync($"{baseUrl}/api/remote/chat/stream", exportContent))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, exportResp.StatusCode);
+            Assert.Equal(0, handler.ChatCalls);
+        }
+
+        // 5. 正常チャット SSE
+        using (var chatContent = new StringContent(
+                   JsonSerializer.Serialize(new { message = "こんにちは", presetFileName = "akari.json" }),
+                   Encoding.UTF8,
+                   "application/json"))
+        using (var chatResp = await http.PostAsync($"{baseUrl}/api/remote/chat/stream", chatContent))
+        {
+            Assert.Equal(HttpStatusCode.OK, chatResp.StatusCode);
+            Assert.Equal("text/event-stream", chatResp.Content.Headers.ContentType?.MediaType);
+            var sse = await chatResp.Content.ReadAsStringAsync();
+            Assert.Contains("\"type\":\"content\"", sse);
+            Assert.Contains("\"text\":\"こん\"", sse);
+            Assert.Contains("\"type\":\"done\"", sse);
+            Assert.Equal("akari.json", handler.LastPreset);
+        }
+
+        // 6. TTS 正常 -> WAV
+        using (var ttsContent = new StringContent(
+                   JsonSerializer.Serialize(new { text = "テストです" }),
+                   Encoding.UTF8,
+                   "application/json"))
+        using (var ttsResp = await http.PostAsync($"{baseUrl}/api/remote/tts", ttsContent))
+        {
+            Assert.Equal(HttpStatusCode.OK, ttsResp.StatusCode);
+            Assert.Equal("audio/wav", ttsResp.Content.Headers.ContentType?.MediaType);
+            var wav = await ttsResp.Content.ReadAsByteArrayAsync();
+            Assert.Equal((byte)'R', wav[0]);
+            Assert.Equal((byte)'I', wav[1]);
+        }
+
+        // 7. VOICEVOX 無効時 -> 403
+        handler.VoicevoxEnabled = false;
+        using (var ttsContent = new StringContent(
+                   JsonSerializer.Serialize(new { text = "テストです" }),
+                   Encoding.UTF8,
+                   "application/json"))
+        using (var ttsResp = await http.PostAsync($"{baseUrl}/api/remote/tts", ttsContent))
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, ttsResp.StatusCode);
+        }
+
+        // 8. 64KB 超過 -> 413
+        var huge = new string('x', RemoteDoorPolicy.MaxRequestBodyBytes + 100);
+        using (var hugeContent = new StringContent(huge, Encoding.UTF8, "application/json"))
+        using (var hugeResp = await http.PostAsync($"{baseUrl}/api/remote/chat/stream", hugeContent))
+        {
+            Assert.Equal(HttpStatusCode.RequestEntityTooLarge, hugeResp.StatusCode);
+        }
+
+        // 9. トークン無停止更新 -> 旧トークン 401、新トークン 200
+        var rotated = RemoteDoorPolicy.GenerateToken();
+        host.UpdateToken(rotated);
+        using (var staleResp = await http.GetAsync($"{baseUrl}/api/remote/health"))
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, staleResp.StatusCode);
+        }
+
+        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", rotated);
+        using (var freshResp = await http.GetAsync($"{baseUrl}/api/remote/health"))
+        {
+            Assert.Equal(HttpStatusCode.OK, freshResp.StatusCode);
+        }
+
+        // 10. StopListening 直後に同一ポートへ別ホストを即再バインドできる
+        var boundPort = host.BoundPort;
+        host.StopListening();
+        await using var host2 = new RemoteHttpHost(IPAddress.Loopback, boundPort, rotated, handler);
+        host2.Start();
+        Assert.Equal(boundPort, host2.BoundPort);
+        using (var reboundResp = await http.GetAsync($"{baseUrl}/api/remote/health"))
+        {
+            Assert.Equal(HttpStatusCode.OK, reboundResp.StatusCode);
+        }
+    }
+
+    [Fact]
+    public void RemoteSettingsLocalizationKeysExistInAllTenLanguages()
+    {
+        var keys = new[]
+        {
+            "Settings.Remote.Enabled",
+            "Settings.Remote.Hint",
+            "Settings.Remote.DetailsHeader",
+            "Settings.Remote.BindAddress",
+            "Settings.Remote.BindKind.Loopback",
+            "Settings.Remote.BindKind.Vpn",
+            "Settings.Remote.BindKind.Lan",
+            "Settings.Remote.RefreshAddresses",
+            "Settings.Remote.Port",
+            "Settings.Remote.Token",
+            "Settings.Remote.ShowToken",
+            "Settings.Remote.HideToken",
+            "Settings.Remote.RegenerateToken",
+            "Settings.Remote.CopyPairing",
+            "Settings.Remote.AllowMemoryAndRag",
+            "Settings.Remote.AllowVoicevox",
+            "Settings.Remote.Limits",
+            "Settings.Remote.StatusStopped",
+            "Settings.Remote.StatusListening",
+            "Settings.Remote.StatusError",
+        };
+
+        foreach (var language in AppLanguages.All)
+        {
+            var table = LocalizationResources.For(language);
+            foreach (var key in keys)
+            {
+                Assert.True(table.TryGetValue(key, out var text), $"Missing {key} in {language}");
+                Assert.False(string.IsNullOrWhiteSpace(text), $"Blank {key} in {language}");
+            }
+
+            Assert.Contains("{0}", table["Settings.Remote.StatusListening"], StringComparison.Ordinal);
+        }
+    }
+}

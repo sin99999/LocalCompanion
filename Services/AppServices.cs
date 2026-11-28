@@ -72,6 +72,8 @@ public static class AppServices
         services.AddSingleton<LlamaLifecycleService>();
         services.AddSingleton<ChatService>();
         services.AddSingleton<McpDoorService>();
+        services.AddSingleton<RemoteAccessSettingsStore>();
+        services.AddSingleton<RemoteDoorService>();
         services.AddSingleton<RuntimeHealthService>();
         services.AddSingleton<AppSettingsStore>();
         services.AddSingleton<AppAppearanceService>();

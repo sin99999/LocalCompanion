@@ -275,6 +275,108 @@
                             </StackPanel>
                         </StackPanel>
                         <StackPanel Style="{StaticResource SettingsFieldHostStyle}">
+                            <TextBlock Style="{StaticResource SettingsFieldLabelStyle}" Text="{x:Bind ViewModel.UiRemoteEnabled, Mode=OneWay}" />
+                            <ToggleSwitch IsOn="{x:Bind ViewModel.RemoteEnabled, Mode=TwoWay}" OffContent="{x:Bind ViewModel.UiOff, Mode=OneWay}" OnContent="{x:Bind ViewModel.UiOn, Mode=OneWay}" />
+                            <TextBlock Style="{StaticResource SettingsHintTextStyle}" Text="{x:Bind ViewModel.UiRemoteHint, Mode=OneWay}" TextWrapping="WrapWholeWords" />
+                            <TextBlock Style="{StaticResource SettingsHintTextStyle}" Text="{x:Bind ViewModel.RemoteStatusText, Mode=OneWay}" TextWrapping="WrapWholeWords" />
+                            <ToggleButton IsChecked="{x:Bind ViewModel.RemoteDetailsOpen, Mode=TwoWay}" Style="{StaticResource SettingsDisclosureButtonStyle}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock
+                                        Grid.Column="0"
+                                        Style="{StaticResource SettingsFieldLabelStyle}"
+                                        Text="{x:Bind ViewModel.UiRemoteDetailsHeader, Mode=OneWay}"
+                                        TextWrapping="WrapWholeWords"
+                                        VerticalAlignment="Center" />
+                                    <FontIcon
+                                        Grid.Column="1"
+                                        Margin="12,0,0,0"
+                                        FontSize="12"
+                                        Glyph="{x:Bind ViewModel.RemoteDetailsChevronGlyph, Mode=OneWay}"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center" />
+                                </Grid>
+                            </ToggleButton>
+                            <StackPanel Spacing="10" Visibility="{x:Bind ViewModel.RemoteDetailsVisibility, Mode=OneWay}">
+                                <TextBlock Style="{StaticResource SettingsFieldLabelStyle}" Text="{x:Bind ViewModel.UiRemoteBindAddress, Mode=OneWay}" />
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Style="{StaticResource SettingsInputBorderStyle}">
+                                        <ComboBox
+                                            DisplayMemberPath="Label"
+                                            ItemsSource="{x:Bind ViewModel.RemoteBindAddressChoices, Mode=OneWay}"
+                                            SelectedItem="{x:Bind ViewModel.SelectedRemoteBindAddress, Mode=TwoWay}"
+                                            Style="{StaticResource SettingsInBorderComboBoxStyle}" />
+                                    </Border>
+                                    <Button
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        Command="{x:Bind ViewModel.RefreshRemoteBindAddressesCommand}"
+                                        Content="{x:Bind ViewModel.UiRemoteRefreshAddresses, Mode=OneWay}" />
+                                </Grid>
+                                <TextBlock Style="{StaticResource SettingsFieldLabelStyle}" Text="{x:Bind ViewModel.UiRemotePort, Mode=OneWay}" />
+                                <Border Style="{StaticResource SettingsInputBorderStyle}">
+                                    <TextBox
+                                        InputScope="Number"
+                                        IsSpellCheckEnabled="False"
+                                        MaxLength="5"
+                                        Style="{StaticResource SettingsInBorderTextBoxStyle}"
+                                        Text="{x:Bind ViewModel.RemotePortText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </Border>
+                                <TextBlock Style="{StaticResource SettingsFieldLabelStyle}" Text="{x:Bind ViewModel.UiRemoteToken, Mode=OneWay}" />
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Style="{StaticResource SettingsInputBorderStyle}">
+                                        <TextBox
+                                            IsReadOnly="True"
+                                            IsSpellCheckEnabled="False"
+                                            Style="{StaticResource SettingsInBorderTextBoxStyle}"
+                                            Text="{x:Bind ViewModel.RemoteTokenDisplay, Mode=OneWay}" />
+                                    </Border>
+                                    <Button
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        Command="{x:Bind ViewModel.ToggleRemoteTokenVisibilityCommand}"
+                                        Content="{x:Bind ViewModel.RemoteToggleTokenLabel, Mode=OneWay}" />
+                                    <Button
+                                        Grid.Column="2"
+                                        VerticalAlignment="Center"
+                                        Command="{x:Bind ViewModel.CopyRemoteTokenCommand}"
+                                        Content="{x:Bind ViewModel.RemoteTokenCopyLabel, Mode=OneWay}" />
+                                    <Button
+                                        Grid.Column="3"
+                                        VerticalAlignment="Center"
+                                        Command="{x:Bind ViewModel.RegenerateRemoteTokenCommand}"
+                                        Content="{x:Bind ViewModel.UiRemoteRegenerateToken, Mode=OneWay}" />
+                                </Grid>
+                                <Button
+                                    Command="{x:Bind ViewModel.CopyRemotePairingCommand}"
+                                    Content="{x:Bind ViewModel.RemotePairingCopyLabel, Mode=OneWay}" />
+                                <ToggleSwitch
+                                    Header="{x:Bind ViewModel.UiRemoteAllowMemoryAndRag, Mode=OneWay}"
+                                    IsOn="{x:Bind ViewModel.RemoteAllowMemoryAndRag, Mode=TwoWay}"
+                                    OffContent="{x:Bind ViewModel.UiOff, Mode=OneWay}"
+                                    OnContent="{x:Bind ViewModel.UiOn, Mode=OneWay}" />
+                                <ToggleSwitch
+                                    Header="{x:Bind ViewModel.UiRemoteAllowVoicevox, Mode=OneWay}"
+                                    IsOn="{x:Bind ViewModel.RemoteAllowVoicevox, Mode=TwoWay}"
+                                    OffContent="{x:Bind ViewModel.UiOff, Mode=OneWay}"
+                                    OnContent="{x:Bind ViewModel.UiOn, Mode=OneWay}" />
+                                <TextBlock Style="{StaticResource SettingsHintTextStyle}" Text="{x:Bind ViewModel.UiRemoteLimits, Mode=OneWay}" TextWrapping="WrapWholeWords" />
+                            </StackPanel>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource SettingsFieldHostStyle}">
                             <TextBlock Style="{StaticResource SettingsFieldLabelStyle}" Text="{x:Bind ViewModel.UiLlamaCppAutoUpdate, Mode=OneWay}" />
                             <ToggleSwitch IsOn="{x:Bind ViewModel.LlamaCppAutoUpdate, Mode=TwoWay}" OffContent="{x:Bind ViewModel.UiOff, Mode=OneWay}" OnContent="{x:Bind ViewModel.UiOn, Mode=OneWay}" />
                             <TextBlock Style="{StaticResource SettingsHintTextStyle}" Text="{x:Bind ViewModel.UiLlamaCppAutoUpdateHint, Mode=OneWay}" TextWrapping="WrapWholeWords" />

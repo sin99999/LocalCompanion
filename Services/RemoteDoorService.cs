@@ -1,0 +1,324 @@
+using System.Runtime.CompilerServices;
+using LocalCompanion.Models;
+
+namespace LocalCompanion.Services;
+
+/// <summary>
+/// スマートフォン連携（遠隔接続）の受付管理サービス。
+/// 既定はオフ。オンのときだけ指定 IP とポートで認証つき HTTP/SSE 窓口を開く。
+/// llama-server と VOICEVOX は 127.0.0.1 のまま維持する。
+/// </summary>
+public sealed class RemoteDoorService : IRemoteDoorHandler, IAsyncDisposable
+{
+    private readonly ChatService _chat;
+    private readonly CharacterPresetService _presets;
+    private readonly VoicevoxClient _voicevoxClient;
+    private readonly VoicevoxSettingsStore _voicevoxSettings;
+    private readonly SemaphoreSlim _chatGate = new(1, 1);
+    private readonly SemaphoreSlim _ttsGate = new(1, 1);
+    private readonly object _hostGate = new();
+
+    private RemoteHttpHost? _host;
+    private RemoteAccessSettingsDto _activeSettings = new();
+    private string? _lastError;
+
+    public RemoteDoorService(
+        ChatService chat,
+        CharacterPresetService presets,
+        VoicevoxClient voicevoxClient,
+        VoicevoxSettingsStore voicevoxSettings)
+    {
+        _chat = chat;
+        _presets = presets;
+        _voicevoxClient = voicevoxClient;
+        _voicevoxSettings = voicevoxSettings;
+    }
+
+    public bool IsRunning
+    {
+        get
+        {
+            lock (_hostGate)
+            {
+                return _host is { IsRunning: true };
+            }
+        }
+    }
+
+    public string? LastError
+    {
+        get
+        {
+            lock (_hostGate)
+            {
+                return _lastError;
+            }
+        }
+    }
+
+    public string ActiveEndpoint
+    {
+        get
+        {
+            lock (_hostGate)
+            {
+                return _host is { IsRunning: true }
+                    ? RemoteDoorPolicy.BuildEndpointUrl(_host.BoundAddress, _host.BoundPort)
+                    : "";
+            }
+        }
+    }
+
+    public void Apply(RemoteAccessSettingsDto settings)
+    {
+        var normalized = RemoteAccessSettingsStore.Normalize(settings);
+        RemoteHttpHost? oldHost = null;
+
+        lock (_hostGate)
+        {
+            _lastError = null;
+            _activeSettings = normalized.Clone();
+
+            if (!normalized.Enabled)
+            {
+                oldHost = _host;
+                _host = null;
+            }
+            else if (!RemoteDoorPolicy.IsAllowedBindAddress(normalized.BindAddress, out var bindIp) || bindIp is null)
+            {
+                oldHost = _host;
+                _host = null;
+                _lastError = "Invalid bind address.";
+            }
+            else if (string.IsNullOrWhiteSpace(normalized.Token) || normalized.Token.Length < RemoteDoorPolicy.MinTokenLength)
+            {
+                oldHost = _host;
+                _host = null;
+                _lastError = "Pairing token is missing.";
+            }
+            else if (_host is { IsRunning: true }
+                     && string.Equals(_host.BoundAddress, bindIp.ToString(), StringComparison.OrdinalIgnoreCase)
+                     && _host.BoundPort == normalized.Port)
+            {
+                // 同じアドレス・ポートのままならソケット再バインド不要でトークンだけ即座に更新する
+                _host.UpdateToken(normalized.Token);
+            }
+            else
+            {
+                oldHost = _host;
+                _host = null;
+                oldHost?.StopListening();
+                TryStartHostLocked(bindIp, normalized.Port, normalized.Token);
+            }
+        }
+
+        if (oldHost is not null)
+        {
+            _ = DisposeHostSafeAsync(oldHost);
+        }
+    }
+
+    private void TryStartHostLocked(System.Net.IPAddress bindIp, int port, string token)
+    {
+        var next = new RemoteHttpHost(bindIp, port, token, this);
+        try
+        {
+            next.Start();
+            _host = next;
+            _lastError = null;
+            StartupLog.Write($"RemoteDoor listening on port {next.BoundPort}");
+        }
+        catch (Exception ex)
+        {
+            _host = null;
+            _lastError = "Failed to bind the selected address and port.";
+            StartupLog.Write($"RemoteDoor start failed: {ex.GetType().Name}");
+            _ = DisposeHostSafeAsync(next);
+        }
+    }
+
+    public void StopOnExit()
+    {
+        RemoteHttpHost? oldHost;
+        lock (_hostGate)
+        {
+            oldHost = _host;
+            _host = null;
+        }
+
+        if (oldHost is not null)
+        {
+            try
+            {
+                oldHost.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(1));
+            }
+            catch
+            {
+                /* ignore during shutdown */
+            }
+        }
+    }
+
+    public async Task<RemoteHealthResponse> GetHealthAsync(CancellationToken ct)
+    {
+        RemoteAccessSettingsDto snap;
+        lock (_hostGate)
+        {
+            snap = _activeSettings.Clone();
+        }
+
+        var presets = _presets.List().Presets;
+        var vvAvailable = false;
+        if (snap.AllowVoicevox)
+        {
+            try
+            {
+                var status = await _voicevoxClient.GetStatusAsync(ct);
+                vvAvailable = status.Available;
+            }
+            catch
+            {
+                vvAvailable = false;
+            }
+        }
+
+        return new RemoteHealthResponse(
+            Status: "ok",
+            App: "LocalCompanion",
+            VoicevoxAvailable: vvAvailable,
+            AllowVoicevox: snap.AllowVoicevox,
+            AllowMemoryAndRag: snap.AllowMemoryAndRag,
+            CharacterCount: presets.Count + 1);
+    }
+
+    public Task<RemoteCharactersResponse> GetCharactersAsync(CancellationToken ct)
+    {
+        var presets = _presets.List().Presets;
+        var items = new List<RemoteCharacterItem>(presets.Count + 1)
+        {
+            new(CharacterPresetService.NoneSelection, "AI", IsDefault: true),
+        };
+
+        foreach (var preset in presets)
+        {
+            items.Add(new RemoteCharacterItem(preset.FileName, preset.Name, IsDefault: false));
+        }
+
+        return Task.FromResult(new RemoteCharactersResponse(items));
+    }
+
+    public async IAsyncEnumerable<ChatStreamChunkDto> StreamChatAsync(
+        RemoteChatRequest request,
+        [EnumeratorCancellation] CancellationToken ct)
+    {
+        var refusal = RemoteDoorPolicy.Refusal(request.Message);
+        if (refusal is not null)
+            throw new RemoteDoorException(400, refusal);
+
+        var registered = _presets.List().Presets;
+        if (!RemoteDoorPolicy.TryValidatePresetFileName(request.PresetFileName, registered, out var presetFileName))
+            throw new RemoteDoorException(400, "Unknown character preset.");
+
+        RemoteAccessSettingsDto snap;
+        lock (_hostGate)
+        {
+            snap = _activeSettings.Clone();
+        }
+
+        if (!await _chatGate.WaitAsync(0, ct))
+            throw new RemoteDoorException(409, "LocalCompanion is already answering another remote message.");
+
+        try
+        {
+            var presetKey = CharacterPresetService.ResolveSessionPresetKey(presetFileName);
+            var sessionId = RemoteDoorPolicy.SessionIdFor(presetKey);
+            _chat.EnsureDoorSession(sessionId, presetKey, RemoteDoorPolicy.SessionTitle);
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromMinutes(3));
+
+            var chatReq = new ChatRequestDto(
+                Message: request.Message.Trim(),
+                UseRag: snap.AllowMemoryAndRag,
+                UseReasoning: request.UseReasoning,
+                UseHistory: true,
+                SessionId: sessionId,
+                LocalDoor: true,
+                UseMemory: snap.AllowMemoryAndRag,
+                OverridePresetFileName: presetFileName);
+
+            await foreach (var chunk in _chat.StreamChatAsync(chatReq, timeout.Token))
+            {
+                yield return chunk;
+            }
+        }
+        finally
+        {
+            _chatGate.Release();
+        }
+    }
+
+    public async Task<byte[]> SynthesizeTtsAsync(RemoteTtsRequest request, CancellationToken ct)
+    {
+        RemoteAccessSettingsDto snap;
+        lock (_hostGate)
+        {
+            snap = _activeSettings.Clone();
+        }
+
+        if (!snap.AllowVoicevox)
+            throw new RemoteDoorException(403, "VOICEVOX remote access is disabled.");
+
+        var refusal = RemoteDoorPolicy.RefusalForTts(request.Text);
+        if (refusal is not null)
+            throw new RemoteDoorException(400, refusal);
+
+        if (!await _ttsGate.WaitAsync(TimeSpan.FromSeconds(15), ct))
+            throw new RemoteDoorException(503, "VOICEVOX is busy.");
+
+        try
+        {
+            var settings = _voicevoxSettings.Load();
+            if (request.SpeakerId is >= 0)
+                settings.SpeakerId = request.SpeakerId.Value;
+
+            var wav = await _voicevoxClient.SynthesizeAsync(request.Text.Trim(), settings, autoSpeak: false, ct);
+            if (wav is null || wav.Length == 0)
+                throw new RemoteDoorException(503, "VOICEVOX is not available.");
+
+            return wav;
+        }
+        finally
+        {
+            _ttsGate.Release();
+        }
+    }
+
+    private static async Task DisposeHostSafeAsync(RemoteHttpHost host)
+    {
+        try
+        {
+            await host.DisposeAsync();
+        }
+        catch
+        {
+            /* ignore */
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        RemoteHttpHost? oldHost;
+        lock (_hostGate)
+        {
+            oldHost = _host;
+            _host = null;
+        }
+
+        if (oldHost is not null)
+            await DisposeHostSafeAsync(oldHost);
+
+        _chatGate.Dispose();
+        _ttsGate.Dispose();
+    }
+}

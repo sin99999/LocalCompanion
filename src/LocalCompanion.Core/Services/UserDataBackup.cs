@@ -42,6 +42,11 @@ public static class UserDataBackup
                     beforeCopyFile?.Invoke(file);
 
                     var relative = Path.GetRelativePath(dataDirectory, file).Replace('\\', '/');
+                    if (IsExcludedFromBackup(relative))
+                    {
+                        continue;
+                    }
+
                     var entry = zip.CreateEntry(relative, CompressionLevel.Optimal);
                     entry.LastWriteTime = File.GetLastWriteTime(file);
 
@@ -75,5 +80,27 @@ public static class UserDataBackup
 
             throw;
         }
+    }
+
+    internal static bool IsExcludedFromBackup(string relativePath)
+    {
+        var name = Path.GetFileName(relativePath);
+        if (string.IsNullOrWhiteSpace(name))
+            return false;
+
+        if (string.Equals(name, RemoteAccessSettingsStore.FileName, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "remote-access.json", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "appsettings.local.json", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (name.Equals(".env", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith(".env.", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return false;
     }
 }

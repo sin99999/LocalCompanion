@@ -21,7 +21,9 @@ public sealed record ChatRequestDto(
     IReadOnlyList<string>? WebSourceUrls = null,
     bool UsedAppearanceLocal = false,
     bool UsedAppearanceWeb = false,
-    bool LocalDoor = false);
+    bool LocalDoor = false,
+    bool UseMemory = true,
+    string? OverridePresetFileName = null);
 
 public sealed record ClearHistoryRequest(string? PresetKey = null);
 
@@ -186,12 +188,18 @@ public sealed class ChatService
     }
 
     /// <summary>MCP の窓口用セッションを、同じ id で一度だけ作ります。</summary>
-    public void EnsureDoorSession(string sessionId, string presetKey)
+    public void EnsureDoorSession(string sessionId, string presetKey, string? sessionTitle = null)
     {
-        if (!McpDoorPolicy.IsDoorSession(sessionId))
-            throw new ArgumentException("Not an MCP door session.", nameof(sessionId));
+        if (!McpDoorPolicy.IsDoorSession(sessionId) && !RemoteDoorPolicy.IsDoorSession(sessionId))
+            throw new ArgumentException("Not a door session.", nameof(sessionId));
         if (string.IsNullOrWhiteSpace(presetKey))
             throw new ArgumentException("A character key is required.", nameof(presetKey));
+
+        var resolvedTitle = !string.IsNullOrWhiteSpace(sessionTitle)
+            ? sessionTitle
+            : RemoteDoorPolicy.IsDoorSession(sessionId)
+                ? RemoteDoorPolicy.SessionTitle
+                : McpDoorPolicy.SessionTitle;
 
         using var conn = _db.Open();
         conn.Open();
@@ -209,7 +217,7 @@ public sealed class ChatService
             """;
         cmd.Parameters.AddWithValue("$id", sessionId);
         cmd.Parameters.AddWithValue("$k", presetKey);
-        cmd.Parameters.AddWithValue("$title", McpDoorPolicy.SessionTitle);
+        cmd.Parameters.AddWithValue("$title", resolvedTitle);
         cmd.Parameters.AddWithValue("$t", now);
         cmd.ExecuteNonQuery();
     }
@@ -491,9 +499,34 @@ public sealed class ChatService
 
     internal readonly record struct HistoryMode(bool Load, bool Save, string? PresetKey, string? SessionId);
 
+    private (string? ActiveFileName, string SessionPresetKey, bool IsCharacter, CharacterProfileDto Profile) ResolveTargetCharacter(ChatRequestDto req)
+    {
+        if (req.OverridePresetFileName is null)
+        {
+            var activeFile = _presets.GetActivePresetFileName();
+            var key = CharacterPresetService.ResolveSessionPresetKey(activeFile);
+            return (activeFile, key, !CharacterPresetService.IsNoneSelection(activeFile), _character.Get());
+        }
+
+        if (CharacterPresetService.IsNoneSelection(req.OverridePresetFileName))
+        {
+            var bare = _presets.BareModelProfile();
+            return (CharacterPresetService.NoneSelection, CharacterPresetService.DefaultAiPresetKey, false, bare);
+        }
+
+        var loaded = _presets.GetByFileName(req.OverridePresetFileName);
+        if (loaded is null)
+            throw new InvalidOperationException("Requested character preset was not found.");
+
+        return (req.OverridePresetFileName, req.OverridePresetFileName, true, loaded);
+    }
+
     private HistoryMode ResolveHistory(ChatRequestDto req)
     {
-        var sessionKey = CharacterPresetService.ResolveSessionPresetKey(_presets.GetActivePresetFileName());
+        var activeFile = req.OverridePresetFileName is null
+            ? _presets.GetActivePresetFileName()
+            : req.OverridePresetFileName;
+        var sessionKey = CharacterPresetService.ResolveSessionPresetKey(activeFile);
         var session = string.IsNullOrWhiteSpace(req.SessionId) ? null : GetSession(req.SessionId);
         return ResolveHistoryCore(sessionKey, req.SessionId, req.UseHistory, session?.PresetKey);
     }
@@ -560,7 +593,8 @@ public sealed class ChatService
                 req, historyMode, JuliaRoutePolicy.WebOverride(juliaChoice, askedJulia), ct);
             (effectiveMessage, exportRequest) = ResolveExportRequest(req, historyMode);
         }
-        var profile = _character.Get();
+        var targetChar = ResolveTargetCharacter(req);
+        var profile = targetChar.Profile;
         // 履歴・出力の予算は、実際に起動中の llama-server ctx を優先して計算する。
         var effectiveContext = ResolveEffectiveContext(profile.ContextLength);
         var hasImage = req.ImagesBase64 is { Length: > 0 };
@@ -575,9 +609,10 @@ public sealed class ChatService
         var runtime = await _models.GetRuntimeStatusAsync(_llama, ct);
         var modelFileName = runtime.ActiveModelFileName;
         var japaneseReply = TextScriptHelper.LooksJapanese(effectiveMessage);
-        var isCharacter = !CharacterPresetService.IsNoneSelection(_presets.GetActivePresetFileName());
+        var isCharacter = targetChar.IsCharacter;
         var (systemParts, promptContext) = await BuildSystemPartsAsync(
-            profile, runtime, effectiveMessage, japaneseReply, hasFile, hasImage, ct);
+            profile, runtime, effectiveMessage, japaneseReply, hasFile, hasImage,
+            targetChar.IsCharacter, targetChar.SessionPresetKey, req.UseMemory, ct);
         _ = TryAppendHistoryDigest(systemParts, historyMode, japaneseReply);
         if (!req.LocalDoor && ChatAppearanceLookup.LooksLikeAppearanceRequest(req.Message))
             systemParts.Add(ChatSystemPromptTexts.AppearanceReferenceInstruction(japaneseReply));
@@ -780,7 +815,8 @@ public sealed class ChatService
                 req, historyMode, JuliaRoutePolicy.WebOverride(juliaChoice, askedJulia), ct);
             (effectiveMessage, exportRequest) = ResolveExportRequest(req, historyMode);
         }
-        var profile = _character.Get();
+        var targetChar = ResolveTargetCharacter(req);
+        var profile = targetChar.Profile;
         // 履歴・出力の予算は、実際に起動中の llama-server ctx を優先して計算する。
         var effectiveContext = ResolveEffectiveContext(profile.ContextLength);
         var hasImage = req.ImagesBase64 is { Length: > 0 };
@@ -795,9 +831,10 @@ public sealed class ChatService
         var runtime = await _models.GetRuntimeStatusAsync(_llama, ct);
         var modelFileName = runtime.ActiveModelFileName;
         var japaneseReply = TextScriptHelper.LooksJapanese(effectiveMessage);
-        var isCharacter = !CharacterPresetService.IsNoneSelection(_presets.GetActivePresetFileName());
+        var isCharacter = targetChar.IsCharacter;
         var (systemParts, promptContext) = await BuildSystemPartsAsync(
-            profile, runtime, effectiveMessage, japaneseReply, hasFile, hasImage, ct);
+            profile, runtime, effectiveMessage, japaneseReply, hasFile, hasImage,
+            targetChar.IsCharacter, targetChar.SessionPresetKey, req.UseMemory, ct);
         var usedHistoryDigest = TryAppendHistoryDigest(systemParts, historyMode, japaneseReply);
         if (!req.LocalDoor && ChatAppearanceLookup.LooksLikeAppearanceRequest(req.Message))
             systemParts.Add(ChatSystemPromptTexts.AppearanceReferenceInstruction(japaneseReply));
@@ -1181,21 +1218,25 @@ public sealed class ChatService
         bool japaneseReply,
         bool hasAttachment,
         bool hasImage,
+        bool isCharacter,
+        string sessionPresetKey,
+        bool useMemory,
         CancellationToken ct)
     {
-        var isCharacter = !CharacterPresetService.IsNoneSelection(_presets.GetActivePresetFileName());
         var userDisplayName = _appSettings.Load().UserDisplayName?.Trim();
 
         string? memoryBlock = null;
-        var sessionPresetKey = CharacterPresetService.ResolveSessionPresetKey(_presets.GetActivePresetFileName());
-        try
+        if (useMemory)
         {
-            var memories = await _memory.GetRelevantForPromptAsync(userMessage, sessionPresetKey, ct);
-            memoryBlock = MemoryService.FormatForSystemPrompt(memories, japaneseReply);
-        }
-        catch
-        {
-            /* memory is optional */
+            try
+            {
+                var memories = await _memory.GetRelevantForPromptAsync(userMessage, sessionPresetKey, ct);
+                memoryBlock = MemoryService.FormatForSystemPrompt(memories, japaneseReply);
+            }
+            catch
+            {
+                /* memory is optional */
+            }
         }
 
         var context = new ChatPromptContext(
