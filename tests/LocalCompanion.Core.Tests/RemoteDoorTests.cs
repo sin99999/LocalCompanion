@@ -38,6 +38,26 @@ public sealed class RemoteDoorPolicyTests
     }
 
     [Fact]
+    public void CharacterListUsesBothNamesAndDefaultPresetIsAccepted()
+    {
+        var json = JsonSerializer.Serialize(new RemoteCharactersResponse(new[]
+        {
+            new RemoteCharacterItem("", "AI", true),
+            new RemoteCharacterItem("akari.json", "アカリ", false),
+        }));
+        Assert.Contains("\"fileName\":\"__none__\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"presetFileName\":\"\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"fileName\":\"akari.json\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"presetFileName\":\"akari.json\"", json, StringComparison.Ordinal);
+
+        Assert.True(RemoteDoorPolicy.TryValidatePresetFileName("__none__", Array.Empty<CharacterPresetInfo>(), out var none));
+        Assert.Equal(CharacterPresetService.NoneSelection, none);
+        Assert.True(RemoteDoorPolicy.TryValidatePresetFileName("  ", Array.Empty<CharacterPresetInfo>(), out var blank));
+        Assert.Equal(CharacterPresetService.NoneSelection, blank);
+        Assert.False(RemoteDoorPolicy.TryValidatePresetFileName("missing.json", Array.Empty<CharacterPresetInfo>(), out _));
+    }
+
+    [Fact]
     public void Refusal_BlocksDangerousAndInvalidMessages()
     {
         Assert.NotNull(RemoteDoorPolicy.Refusal(""));

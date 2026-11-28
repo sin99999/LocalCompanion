@@ -56,7 +56,8 @@ public static class RemoteDoorPolicy
         out string normalizedFileName)
     {
         normalizedFileName = CharacterPresetService.NoneSelection;
-        if (string.IsNullOrWhiteSpace(requestedFileName))
+        if (string.IsNullOrWhiteSpace(requestedFileName)
+            || string.Equals(requestedFileName.Trim(), RemoteCharacterItem.DefaultPresetFileName, StringComparison.Ordinal))
             return true;
 
         var trimmed = requestedFileName.Trim();

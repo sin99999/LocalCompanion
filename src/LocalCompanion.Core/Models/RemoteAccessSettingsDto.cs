@@ -47,7 +47,15 @@ public sealed record RemoteHealthResponse(
 public sealed record RemoteCharacterItem(
     [property: JsonPropertyName("presetFileName")] string PresetFileName,
     [property: JsonPropertyName("name")] string Name,
-    [property: JsonPropertyName("isDefault")] bool IsDefault);
+    [property: JsonPropertyName("isDefault")] bool IsDefault)
+{
+    public const string DefaultPresetFileName = "__none__";
+
+    /// <summary>既定 AI は空文字だとスマホ側が行ごと落とすので、同じ意味の印を別名でも出す。</summary>
+    [JsonPropertyName("fileName")]
+    public string FileName =>
+        string.IsNullOrEmpty(PresetFileName) ? DefaultPresetFileName : PresetFileName;
+}
 
 public sealed record RemoteCharactersResponse(
     [property: JsonPropertyName("characters")] IReadOnlyList<RemoteCharacterItem> Characters);
