@@ -366,6 +366,8 @@ internal static partial class LocalizationResources
         ["Settings.Remote.HideToken"] = "Masquer",
         ["Settings.Remote.RegenerateToken"] = "Régénérer",
         ["Settings.Remote.CopyPairing"] = "Copier les infos de connexion",
+        ["Settings.Remote.QrCaption"] = "Scannez ce QR avec l'appareil photo du téléphone.",
+        ["Settings.Remote.LoopbackWarning"] = "127.0.0.1 désigne seulement ce PC. Un téléphone ne peut pas l'atteindre. Choisissez une adresse du réseau local ou du VPN, puis scannez le QR.",
         ["Settings.Remote.AllowMemoryAndRag"] = "Autoriser la mémoire et le RAG à distance",
         ["Settings.Remote.AllowVoicevox"] = "Autoriser l'audio VOICEVOX à distance",
         ["Settings.Remote.Limits"] = "Toute requête sans clé d'appairage est refusée. L'écriture de fichiers, la modification de personnage et la recherche web automatique restent désactivées. llama-server et VOICEVOX restent sur 127.0.0.1.",

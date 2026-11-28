@@ -366,6 +366,8 @@ internal static partial class LocalizationResources
         ["Settings.Remote.HideToken"] = "Verbergen",
         ["Settings.Remote.RegenerateToken"] = "Neu erzeugen",
         ["Settings.Remote.CopyPairing"] = "Verbindungsdaten kopieren",
+        ["Settings.Remote.QrCaption"] = "Scannen Sie diesen QR-Code mit der Handykamera.",
+        ["Settings.Remote.LoopbackWarning"] = "127.0.0.1 ist nur dieser PC. Ein Telefon erreicht ihn nicht. Wählen Sie eine Adresse im Heimnetz oder VPN und scannen Sie dann den QR-Code.",
         ["Settings.Remote.AllowMemoryAndRag"] = "Erinnerung und RAG im Fern-Chat erlauben",
         ["Settings.Remote.AllowVoicevox"] = "VOICEVOX-Audio im Fern-Chat erlauben",
         ["Settings.Remote.Limits"] = "Anfragen ohne Kopplungsschlüssel werden abgelehnt. Dateiexport, Charakteränderungen und automatische Websuche bleiben gesperrt. llama-server und VOICEVOX bleiben auf 127.0.0.1.",

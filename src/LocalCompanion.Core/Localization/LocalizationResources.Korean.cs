@@ -372,6 +372,8 @@ internal static partial class LocalizationResources
         ["Settings.Remote.HideToken"] = "숨기기",
         ["Settings.Remote.RegenerateToken"] = "재발급",
         ["Settings.Remote.CopyPairing"] = "연결 정보 한 번에 복사",
+        ["Settings.Remote.QrCaption"] = "휴대폰 카메라로 이 QR을 읽어 주세요.",
+        ["Settings.Remote.LoopbackWarning"] = "127.0.0.1 은 이 PC 자신입니다. 휴대폰에서는 닿지 않습니다. 대기 주소를 집 네트워크나 VPN으로 바꾼 뒤 QR을 읽어 주세요.",
         ["Settings.Remote.AllowMemoryAndRag"] = "원격 대화에서도 기억과 RAG 사용",
         ["Settings.Remote.AllowVoicevox"] = "원격 VOICEVOX 음성 합성 허용",
         ["Settings.Remote.Limits"] = "페어링 키가 없는 연결은 모두 거부됩니다. 파일 저장, 캐릭터 설정 변경, 자동 웹 검색은 원격에서 동작하지 않습니다. llama-server와 VOICEVOX는 127.0.0.1에 유지됩니다.",

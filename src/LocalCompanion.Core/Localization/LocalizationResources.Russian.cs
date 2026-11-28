@@ -372,6 +372,8 @@ internal static partial class LocalizationResources
         ["Settings.Remote.HideToken"] = "Скрыть",
         ["Settings.Remote.RegenerateToken"] = "Перевыпустить",
         ["Settings.Remote.CopyPairing"] = "Копировать данные подключения",
+        ["Settings.Remote.QrCaption"] = "Считайте этот QR камерой телефона.",
+        ["Settings.Remote.LoopbackWarning"] = "127.0.0.1 — только этот компьютер. Телефон до него не доходит. Выберите адрес домашней сети или VPN и затем считайте QR.",
         ["Settings.Remote.AllowMemoryAndRag"] = "Разрешить память и RAG в удалённом чате",
         ["Settings.Remote.AllowVoicevox"] = "Разрешить звук VOICEVOX в удалённом чате",
         ["Settings.Remote.Limits"] = "Запросы без ключа сопряжения отклоняются. Запись файлов, изменение персонажа и автопоиск в сети отключены. llama-server и VOICEVOX остаются на 127.0.0.1.",

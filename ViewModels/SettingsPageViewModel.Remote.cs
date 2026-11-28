@@ -5,6 +5,7 @@ using LocalCompanion.Models;
 using LocalCompanion.Services;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
 using Windows.ApplicationModel.DataTransfer;
 
 namespace LocalCompanion.ViewModels;
@@ -64,8 +65,28 @@ public partial class SettingsPageViewModel
     public string UiRemoteAllowMemoryAndRag { get; private set; } = "";
     public string UiRemoteAllowVoicevox { get; private set; } = "";
     public string UiRemoteLimits { get; private set; } = "";
+    public string UiRemoteQrCaption { get; private set; } = "";
+    public string UiRemoteLoopbackWarning { get; private set; } = "";
     public string RemoteTokenCopyLabel { get; private set; } = "";
     public string RemotePairingCopyLabel { get; private set; } = "";
+
+    public ImageSource? RemotePairingQrImage { get; private set; }
+
+    public Visibility RemotePairingQrVisibility =>
+        RemotePairingQrImage is null ? Visibility.Collapsed : Visibility.Visible;
+
+    public Visibility RemoteLoopbackWarningVisibility
+    {
+        get
+        {
+            var address = SelectedRemoteBindAddress?.Address;
+            if (string.IsNullOrWhiteSpace(address))
+                return Visibility.Collapsed;
+            return RemoteDoorPolicy.IsPhoneReachableBind(address)
+                ? Visibility.Collapsed
+                : Visibility.Visible;
+        }
+    }
 
     partial void OnRemoteDetailsOpenChanged(bool value)
     {
@@ -112,6 +133,7 @@ public partial class SettingsPageViewModel
 
         OnPropertyChanged(nameof(RemoteTokenDisplay));
         UpdateRemoteStatusText();
+        RefreshRemotePairingQr();
     }
 
     [RelayCommand]
@@ -195,6 +217,7 @@ public partial class SettingsPageViewModel
         OnPropertyChanged(nameof(RemoteTokenDisplay));
         _remoteDoor.Apply(saved);
         UpdateRemoteStatusText();
+        RefreshRemotePairingQr();
     }
 
     private void RefreshRemoteBindAddressChoicesCore(string selectedAddress)
@@ -223,6 +246,7 @@ public partial class SettingsPageViewModel
         }
 
         SelectedRemoteBindAddress = match ?? RemoteBindAddressChoices.FirstOrDefault();
+        OnPropertyChanged(nameof(RemoteLoopbackWarningVisibility));
     }
 
     private string FormatRemoteBindLabel(string address, string kind)
@@ -271,6 +295,8 @@ public partial class SettingsPageViewModel
         UiRemoteAllowMemoryAndRag = _loc.Get("Settings.Remote.AllowMemoryAndRag");
         UiRemoteAllowVoicevox = _loc.Get("Settings.Remote.AllowVoicevox");
         UiRemoteLimits = _loc.Get("Settings.Remote.Limits");
+        UiRemoteQrCaption = _loc.Get("Settings.Remote.QrCaption");
+        UiRemoteLoopbackWarning = _loc.Get("Settings.Remote.LoopbackWarning");
         RemoteTokenCopyLabel = _loc.Get("Common.Copy");
         RemotePairingCopyLabel = _loc.Get("Settings.Remote.CopyPairing");
 
@@ -301,9 +327,37 @@ public partial class SettingsPageViewModel
         OnPropertyChanged(nameof(UiRemoteAllowMemoryAndRag));
         OnPropertyChanged(nameof(UiRemoteAllowVoicevox));
         OnPropertyChanged(nameof(UiRemoteLimits));
+        OnPropertyChanged(nameof(UiRemoteQrCaption));
+        OnPropertyChanged(nameof(UiRemoteLoopbackWarning));
         OnPropertyChanged(nameof(RemoteTokenCopyLabel));
         OnPropertyChanged(nameof(RemotePairingCopyLabel));
         OnPropertyChanged(nameof(RemoteToggleTokenLabel));
+    }
+
+    private void RefreshRemotePairingQr()
+    {
+        ImageSource? next = null;
+        var address = SelectedRemoteBindAddress?.Address;
+        if (RemoteDoorPolicy.IsPhoneReachableBind(address)
+            && !string.IsNullOrWhiteSpace(_remoteRawToken)
+            && _remoteRawToken.Length >= RemoteDoorPolicy.MinTokenLength)
+        {
+            try
+            {
+                var payload = RemoteDoorPolicy.FormatPairingPayload(address!, ParseRemotePortOrDefault(), _remoteRawToken);
+                next = PairingQrImage.Create(payload);
+            }
+            catch (Exception ex)
+            {
+                StartupLog.Write(ex, "Remote QR");
+                next = null;
+            }
+        }
+
+        RemotePairingQrImage = next;
+        OnPropertyChanged(nameof(RemotePairingQrImage));
+        OnPropertyChanged(nameof(RemotePairingQrVisibility));
+        OnPropertyChanged(nameof(RemoteLoopbackWarningVisibility));
     }
 
     private void CopyRemoteClipboardText(bool isPairing, string text)

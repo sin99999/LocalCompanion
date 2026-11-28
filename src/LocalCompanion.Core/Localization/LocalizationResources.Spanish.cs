@@ -366,6 +366,8 @@ internal static partial class LocalizationResources
         ["Settings.Remote.HideToken"] = "Ocultar",
         ["Settings.Remote.RegenerateToken"] = "Regenerar",
         ["Settings.Remote.CopyPairing"] = "Copiar datos de conexión",
+        ["Settings.Remote.QrCaption"] = "Escanee este código QR con la cámara del teléfono.",
+        ["Settings.Remote.LoopbackWarning"] = "127.0.0.1 es solo este PC. Un teléfono no puede llegar. Elija una dirección de la red local o de la VPN y luego escanee el QR.",
         ["Settings.Remote.AllowMemoryAndRag"] = "Permitir memoria y RAG en el chat remoto",
         ["Settings.Remote.AllowVoicevox"] = "Permitir audio VOICEVOX en el chat remoto",
         ["Settings.Remote.Limits"] = "Se rechaza toda solicitud sin clave de emparejamiento. La escritura de archivos, cambios de personaje y búsqueda web automática siguen bloqueados. llama-server y VOICEVOX permanecen en 127.0.0.1.",

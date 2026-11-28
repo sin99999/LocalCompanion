@@ -366,6 +366,8 @@ internal static partial class LocalizationResources
         ["Settings.Remote.HideToken"] = "隱藏",
         ["Settings.Remote.RegenerateToken"] = "重新產生",
         ["Settings.Remote.CopyPairing"] = "一鍵複製連線資訊",
+        ["Settings.Remote.QrCaption"] = "請用手機相機掃描這個 QR code。",
+        ["Settings.Remote.LoopbackWarning"] = "127.0.0.1 只代表這台電腦。手機連不到。請把接聽位址改成家用網路或 VPN 位址後再掃描。",
         ["Settings.Remote.AllowMemoryAndRag"] = "遠端對話時允許使用記憶與 RAG",
         ["Settings.Remote.AllowVoicevox"] = "允許遠端合成 VOICEVOX 語音",
         ["Settings.Remote.Limits"] = "沒有配對金鑰的連線都會被拒絕。遠端介面禁止寫入檔案、修改角色設定與自動網路搜尋。llama-server 與 VOICEVOX 仍保持在 127.0.0.1。",

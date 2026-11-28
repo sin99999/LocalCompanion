@@ -363,6 +363,8 @@ public sealed class RemoteHttpHostTests
             "Settings.Remote.HideToken",
             "Settings.Remote.RegenerateToken",
             "Settings.Remote.CopyPairing",
+            "Settings.Remote.QrCaption",
+            "Settings.Remote.LoopbackWarning",
             "Settings.Remote.AllowMemoryAndRag",
             "Settings.Remote.AllowVoicevox",
             "Settings.Remote.Limits",
@@ -382,5 +384,21 @@ public sealed class RemoteHttpHostTests
 
             Assert.Contains("{0}", table["Settings.Remote.StatusListening"], StringComparison.Ordinal);
         }
+    }
+
+    [Fact]
+    public void PairingPayloadUsesEndpointAndHidesLoopbackFromPhones()
+    {
+        var token = new string('a', RemoteDoorPolicy.MinTokenLength);
+        var json = RemoteDoorPolicy.FormatPairingPayload("192.168.1.20", 8787, token);
+        Assert.Contains("\"endpoint\":\"http://192.168.1.20:8787\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"url\":\"http://192.168.1.20:8787\"", json, StringComparison.Ordinal);
+        Assert.Contains(token, json, StringComparison.Ordinal);
+
+        Assert.False(RemoteDoorPolicy.IsPhoneReachableBind("127.0.0.1"));
+        Assert.True(RemoteDoorPolicy.IsPhoneReachableBind("192.168.1.20"));
+        Assert.True(RemoteDoorPolicy.IsPhoneReachableBind("100.64.1.8"));
+        Assert.False(RemoteDoorPolicy.IsPhoneReachableBind("8.8.8.8"));
+        Assert.False(RemoteDoorPolicy.IsPhoneReachableBind("0.0.0.0"));
     }
 }

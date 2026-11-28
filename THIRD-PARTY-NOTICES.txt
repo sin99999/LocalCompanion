@@ -39,6 +39,8 @@ This application uses the following third-party software and models.
 -------------------------------------------------------------
 - CommunityToolkit.Mvvm — MIT License
   https://github.com/CommunityToolkit/dotnet
+- QRCoder — MIT License
+  https://github.com/codebude/QRCoder
 - Microsoft.Extensions.DependencyInjection / Configuration.Json / Http — MIT License
   https://github.com/dotnet/runtime
 - Microsoft.Windows.SDK.BuildTools — Microsoft Software License Terms

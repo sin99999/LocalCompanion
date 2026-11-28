@@ -138,6 +138,16 @@ public static class RemoteDoorPolicy
     public static bool IsValidPort(int port) =>
         port is >= RemoteAccessSettingsDto.MinPort and <= RemoteAccessSettingsDto.MaxPort;
 
+    /// <summary>スマホから届く待ち受けか。127.0.0.1 はパソコン自身なので不可。</summary>
+    public static bool IsPhoneReachableBind(string? bindAddress)
+    {
+        if (!IsAllowedBindAddress(bindAddress, out var ip) || ip is null)
+            return false;
+
+        var b = ip.GetAddressBytes();
+        return !(b[0] == 127 && b[1] == 0 && b[2] == 0 && b[3] == 1);
+    }
+
     public static string GenerateToken()
     {
         var bytes = RandomNumberGenerator.GetBytes(32);
@@ -185,9 +195,11 @@ public static class RemoteDoorPolicy
 
     public static string FormatPairingPayload(string bindAddress, int port, string token)
     {
+        var endpoint = BuildEndpointUrl(bindAddress, port);
         var payload = new
         {
-            url = BuildEndpointUrl(bindAddress, port),
+            endpoint,
+            url = endpoint,
             token = token ?? "",
         };
         return JsonSerializer.Serialize(payload);

@@ -363,6 +363,27 @@
                                 <Button
                                     Command="{x:Bind ViewModel.CopyRemotePairingCommand}"
                                     Content="{x:Bind ViewModel.RemotePairingCopyLabel, Mode=OneWay}" />
+                                <TextBlock
+                                    Style="{StaticResource SettingsHintTextStyle}"
+                                    Text="{x:Bind ViewModel.UiRemoteLoopbackWarning, Mode=OneWay}"
+                                    TextWrapping="WrapWholeWords"
+                                    Visibility="{x:Bind ViewModel.RemoteLoopbackWarningVisibility, Mode=OneWay}" />
+                                <TextBlock
+                                    Style="{StaticResource SettingsFieldLabelStyle}"
+                                    Text="{x:Bind ViewModel.UiRemoteQrCaption, Mode=OneWay}"
+                                    TextWrapping="WrapWholeWords"
+                                    Visibility="{x:Bind ViewModel.RemotePairingQrVisibility, Mode=OneWay}" />
+                                <Border
+                                    Padding="8"
+                                    Background="#FFFFFFFF"
+                                    HorizontalAlignment="Left"
+                                    Visibility="{x:Bind ViewModel.RemotePairingQrVisibility, Mode=OneWay}">
+                                    <Image
+                                        Width="220"
+                                        Height="220"
+                                        Source="{x:Bind ViewModel.RemotePairingQrImage, Mode=OneWay}"
+                                        Stretch="Uniform" />
+                                </Border>
                                 <ToggleSwitch
                                     Header="{x:Bind ViewModel.UiRemoteAllowMemoryAndRag, Mode=OneWay}"
                                     IsOn="{x:Bind ViewModel.RemoteAllowMemoryAndRag, Mode=TwoWay}"
