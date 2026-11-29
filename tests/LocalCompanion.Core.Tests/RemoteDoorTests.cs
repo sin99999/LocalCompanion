@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using LocalCompanion.Localization;
@@ -365,6 +366,40 @@ public sealed class RemoteHttpHostTests
     }
 
     [Fact]
+    public async Task Host_SlowUnauthenticatedReads_DoNotBlockAuthenticatedHealth()
+    {
+        var token = RemoteDoorPolicy.GenerateToken();
+        var handler = new FakeRemoteHandler();
+        await using var host = new RemoteHttpHost(IPAddress.Loopback, 0, token, handler);
+        host.Start();
+
+        var held = new List<TcpClient>();
+        try
+        {
+            for (var i = 0; i < 8; i++)
+            {
+                var client = new TcpClient();
+                await client.ConnectAsync(IPAddress.Loopback, host.BoundPort);
+                var partial = Encoding.ASCII.GetBytes("GET /api/remote/health HTTP/1.1\r\nHost: 127.0.0.1\r\n");
+                await client.GetStream().WriteAsync(partial);
+                held.Add(client);
+            }
+
+            await Task.Delay(300);
+
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+            http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            using var health = await http.GetAsync($"http://127.0.0.1:{host.BoundPort}/api/remote/health");
+            Assert.Equal(HttpStatusCode.OK, health.StatusCode);
+        }
+        finally
+        {
+            foreach (var client in held)
+                client.Dispose();
+        }
+    }
+
+    [Fact]
     public void RemoteSettingsLocalizationKeysExistInAllTenLanguages()
     {
         var keys = new[]
@@ -420,5 +455,15 @@ public sealed class RemoteHttpHostTests
         Assert.True(RemoteDoorPolicy.IsPhoneReachableBind("100.64.1.8"));
         Assert.False(RemoteDoorPolicy.IsPhoneReachableBind("8.8.8.8"));
         Assert.False(RemoteDoorPolicy.IsPhoneReachableBind("0.0.0.0"));
+    }
+
+    [Fact]
+    public void PairingQrStaysHiddenUntilTheTokenIsRevealed()
+    {
+        var token = new string('b', RemoteDoorPolicy.MinTokenLength);
+        Assert.False(RemoteDoorPolicy.CanExposePairingQr(false, "192.168.1.20", token));
+        Assert.True(RemoteDoorPolicy.CanExposePairingQr(true, "192.168.1.20", token));
+        Assert.False(RemoteDoorPolicy.CanExposePairingQr(true, "127.0.0.1", token));
+        Assert.False(RemoteDoorPolicy.CanExposePairingQr(true, "192.168.1.20", "short"));
     }
 }

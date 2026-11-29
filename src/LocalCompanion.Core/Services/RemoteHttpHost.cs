@@ -32,7 +32,12 @@ public sealed class RemoteHttpHost : IAsyncDisposable
     private readonly int _requestedPort;
     private volatile string _token;
     private readonly IRemoteDoorHandler _handler;
-    private readonly SemaphoreSlim _connectionSlots = new(8, 8);
+    // 認証前の読み取りと、認証後の処理は別の枠で数える。
+    // 未認証の待ちが、認証済みの会話枠を埋めないようにする。
+    private const int AuthenticatedSlotCount = 8;
+    private const int HandshakeSlotCount = 32;
+    private readonly SemaphoreSlim _connectionSlots = new(AuthenticatedSlotCount, AuthenticatedSlotCount);
+    private readonly SemaphoreSlim _handshakeSlots = new(HandshakeSlotCount, HandshakeSlotCount);
 
     private TcpListener? _listener;
     private CancellationTokenSource? _cts;
@@ -114,7 +119,7 @@ public sealed class RemoteHttpHost : IAsyncDisposable
                 continue;
             }
 
-            if (!_connectionSlots.Wait(0))
+            if (!_handshakeSlots.Wait(0))
             {
                 try
                 {
@@ -122,6 +127,7 @@ public sealed class RemoteHttpHost : IAsyncDisposable
                     using (var stream = client.GetStream())
                     {
                         await WriteJsonErrorAsync(stream, 503, "Too many concurrent requests.", CancellationToken.None);
+                        GracefulHalfClose(client);
                     }
                 }
                 catch
@@ -137,6 +143,7 @@ public sealed class RemoteHttpHost : IAsyncDisposable
 
     private async Task HandleClientAsync(TcpClient client, CancellationToken hostCt)
     {
+        var releaseHandshake = true;
         try
         {
             using (client)
@@ -163,8 +170,24 @@ public sealed class RemoteHttpHost : IAsyncDisposable
                     return;
                 }
 
-                await DispatchAsync(stream, request, hostCt);
-                GracefulHalfClose(client);
+                if (!_connectionSlots.Wait(0))
+                {
+                    await WriteJsonErrorAsync(stream, 503, "Too many concurrent requests.", hostCt);
+                    GracefulHalfClose(client);
+                    return;
+                }
+
+                _handshakeSlots.Release();
+                releaseHandshake = false;
+                try
+                {
+                    await DispatchAsync(stream, request, hostCt);
+                    GracefulHalfClose(client);
+                }
+                finally
+                {
+                    _connectionSlots.Release();
+                }
             }
         }
         catch (OperationCanceledException)
@@ -185,7 +208,8 @@ public sealed class RemoteHttpHost : IAsyncDisposable
         }
         finally
         {
-            _connectionSlots.Release();
+            if (releaseHandshake)
+                _handshakeSlots.Release();
         }
     }
 

@@ -98,6 +98,7 @@ public partial class SettingsPageViewModel
     {
         OnPropertyChanged(nameof(RemoteTokenDisplay));
         OnPropertyChanged(nameof(RemoteToggleTokenLabel));
+        RefreshRemotePairingQr();
     }
 
     partial void OnRemoteEnabledChanged(bool value) => PersistAndApplyRemoteSettings();
@@ -338,9 +339,7 @@ public partial class SettingsPageViewModel
     {
         ImageSource? next = null;
         var address = SelectedRemoteBindAddress?.Address;
-        if (RemoteDoorPolicy.IsPhoneReachableBind(address)
-            && !string.IsNullOrWhiteSpace(_remoteRawToken)
-            && _remoteRawToken.Length >= RemoteDoorPolicy.MinTokenLength)
+        if (RemoteDoorPolicy.CanExposePairingQr(RemoteTokenRevealed, address, _remoteRawToken))
         {
             try
             {

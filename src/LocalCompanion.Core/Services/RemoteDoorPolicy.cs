@@ -194,6 +194,12 @@ public static class RemoteDoorPolicy
     public static string BuildEndpointUrl(string bindAddress, int port) =>
         $"http://{bindAddress.Trim()}:{port}";
 
+    public static bool CanExposePairingQr(bool tokenRevealed, string? bindAddress, string? token) =>
+        tokenRevealed
+        && IsPhoneReachableBind(bindAddress)
+        && !string.IsNullOrWhiteSpace(token)
+        && token.Length >= MinTokenLength;
+
     public static string FormatPairingPayload(string bindAddress, int port, string token)
     {
         var endpoint = BuildEndpointUrl(bindAddress, port);
