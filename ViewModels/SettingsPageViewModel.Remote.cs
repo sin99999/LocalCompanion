@@ -99,6 +99,7 @@ public partial class SettingsPageViewModel
         OnPropertyChanged(nameof(RemoteTokenDisplay));
         OnPropertyChanged(nameof(RemoteToggleTokenLabel));
         RefreshRemotePairingQr();
+        NotifyRemoteCopyCommands();
     }
 
     partial void OnRemoteEnabledChanged(bool value) => PersistAndApplyRemoteSettings();
@@ -135,6 +136,7 @@ public partial class SettingsPageViewModel
         OnPropertyChanged(nameof(RemoteTokenDisplay));
         UpdateRemoteStatusText();
         RefreshRemotePairingQr();
+        NotifyRemoteCopyCommands();
     }
 
     [RelayCommand]
@@ -166,17 +168,33 @@ public partial class SettingsPageViewModel
         PersistAndApplyRemoteSettings();
     }
 
-    [RelayCommand]
+    private bool CanCopyRemoteSecret() => RemoteTokenRevealed;
+
+    private void NotifyRemoteCopyCommands()
+    {
+        CopyRemoteTokenCommand.NotifyCanExecuteChanged();
+        CopyRemotePairingCommand.NotifyCanExecuteChanged();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanCopyRemoteSecret))]
     private void CopyRemoteToken()
     {
+        if (!RemoteTokenRevealed)
+            return;
         EnsureRemoteTokenGenerated();
+        if (!RemoteDoorPolicy.CanCopyRemoteSecret(true, _remoteRawToken))
+            return;
         CopyRemoteClipboardText(isPairing: false, _remoteRawToken);
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanCopyRemoteSecret))]
     private void CopyRemotePairing()
     {
+        if (!RemoteTokenRevealed)
+            return;
         EnsureRemoteTokenGenerated();
+        if (!RemoteDoorPolicy.CanCopyRemoteSecret(true, _remoteRawToken))
+            return;
         var bind = SelectedRemoteBindAddress?.Address ?? RemoteAccessSettingsDto.DefaultBindAddress;
         var port = ParseRemotePortOrDefault();
         var payload = RemoteDoorPolicy.FormatPairingPayload(bind, port, _remoteRawToken);
@@ -219,6 +237,7 @@ public partial class SettingsPageViewModel
         _remoteDoor.Apply(saved);
         UpdateRemoteStatusText();
         RefreshRemotePairingQr();
+        NotifyRemoteCopyCommands();
     }
 
     private void RefreshRemoteBindAddressChoicesCore(string selectedAddress)

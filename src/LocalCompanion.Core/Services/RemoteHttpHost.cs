@@ -12,6 +12,7 @@ public interface IRemoteDoorHandler
     Task<RemoteHealthResponse> GetHealthAsync(CancellationToken ct);
     Task<RemoteCharactersResponse> GetCharactersAsync(CancellationToken ct);
     IAsyncEnumerable<ChatStreamChunkDto> StreamChatAsync(RemoteChatRequest request, CancellationToken ct);
+    Task SaveInterruptedDoorReplyAsync(RemoteChatRequest request, string partialAssistant, CancellationToken ct);
     Task<byte[]> SynthesizeTtsAsync(RemoteTtsRequest request, CancellationToken ct);
 }
 
@@ -295,78 +296,173 @@ public sealed class RemoteHttpHost : IAsyncDisposable
         }
     }
 
-    private async Task StreamChatResponseAsync(NetworkStream stream, RemoteChatRequest chatReq, CancellationToken hostCt)
+    private async Task StreamChatResponseAsync(
+        NetworkStream stream,
+        RemoteChatRequest chatReq,
+        CancellationToken hostCt)
     {
         var headersSent = false;
+        var completed = false;
+        var sent = new StringBuilder();
         using var reqCts = CancellationTokenSource.CreateLinkedTokenSource(hostCt);
-
-        await using var enumerator = _handler.StreamChatAsync(chatReq, reqCts.Token).GetAsyncEnumerator(reqCts.Token);
-        while (true)
+        using var watchCts = new CancellationTokenSource();
+        var watch = WatchClientDisconnect(stream, reqCts, watchCts.Token);
+        try
         {
-            bool moved;
-            try
+            await using var enumerator = _handler.StreamChatAsync(chatReq, reqCts.Token).GetAsyncEnumerator(reqCts.Token);
+            while (true)
             {
-                moved = await enumerator.MoveNextAsync();
-            }
-            catch (RemoteDoorException ex)
-            {
-                if (!headersSent)
+                bool moved;
+                try
                 {
-                    await WriteJsonErrorAsync(stream, ex.StatusCode, ex.Message, hostCt);
+                    moved = await enumerator.MoveNextAsync();
                 }
-                else
+                catch (RemoteDoorException ex)
                 {
-                    await WriteSseEventAsync(stream, new { type = "error", message = ex.Message }, hostCt);
+                    if (!headersSent)
+                    {
+                        await WriteJsonErrorAsync(stream, ex.StatusCode, ex.Message, hostCt);
+                    }
+                    else
+                    {
+                        await WriteSseEventAsync(stream, new { type = "error", message = ex.Message }, hostCt);
+                    }
+                    return;
                 }
-                return;
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-            catch (InvalidOperationException)
-            {
-                if (!headersSent)
-                    await WriteJsonErrorAsync(stream, 503, "The local model is not ready.", hostCt);
-                else
-                    await WriteSseEventAsync(stream, new { type = "error", message = "The local model is not ready." }, hostCt);
-                return;
-            }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+                catch (InvalidOperationException)
+                {
+                    if (!headersSent)
+                        await WriteJsonErrorAsync(stream, 503, "The local model is not ready.", hostCt);
+                    else
+                        await WriteSseEventAsync(stream, new { type = "error", message = "The local model is not ready." }, hostCt);
+                    return;
+                }
 
-            if (!moved)
-                break;
+                if (!moved)
+                    break;
+
+                if (!headersSent)
+                {
+                    var head =
+                        "HTTP/1.1 200 OK\r\n" +
+                        "Content-Type: text/event-stream; charset=utf-8\r\n" +
+                        "Cache-Control: no-store\r\n" +
+                        "X-Content-Type-Options: nosniff\r\n" +
+                        "Connection: close\r\n\r\n";
+                    var headBytes = Encoding.ASCII.GetBytes(head);
+                    await stream.WriteAsync(headBytes, reqCts.Token);
+                    await stream.FlushAsync(reqCts.Token);
+                    headersSent = true;
+                }
+
+                var chunk = enumerator.Current;
+                if (chunk.Done)
+                    completed = true;
+                await WriteSseEventAsync(
+                    stream,
+                    new
+                    {
+                        type = chunk.Type,
+                        text = chunk.Text,
+                        characterName = chunk.CharacterName,
+                        done = chunk.Done,
+                        reasoningText = chunk.ReasoningText,
+                    },
+                    reqCts.Token);
+                if (!completed
+                    && string.Equals(chunk.Type, "content", StringComparison.Ordinal)
+                    && !string.IsNullOrEmpty(chunk.Text))
+                {
+                    sent.Append(chunk.Text);
+                }
+            }
 
             if (!headersSent)
             {
-                var head =
-                    "HTTP/1.1 200 OK\r\n" +
-                    "Content-Type: text/event-stream; charset=utf-8\r\n" +
-                    "Cache-Control: no-store\r\n" +
-                    "X-Content-Type-Options: nosniff\r\n" +
-                    "Connection: close\r\n\r\n";
-                var headBytes = Encoding.ASCII.GetBytes(head);
-                await stream.WriteAsync(headBytes, reqCts.Token);
-                await stream.FlushAsync(reqCts.Token);
-                headersSent = true;
+                await WriteJsonErrorAsync(stream, 500, "Empty response.", hostCt);
+            }
+        }
+        finally
+        {
+            watchCts.Cancel();
+            if (!completed)
+            {
+                try
+                {
+                    reqCts.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                    /* already closed */
+                }
+
+                var partial = sent.ToString().Trim();
+                if (partial.Length > 0)
+                {
+                    try
+                    {
+                        await _handler.SaveInterruptedDoorReplyAsync(chatReq, partial, CancellationToken.None);
+                    }
+                    catch
+                    {
+                        /* 切れたあとの保存失敗で窓口を落とさない */
+                    }
+                }
             }
 
-            var chunk = enumerator.Current;
-            await WriteSseEventAsync(
-                stream,
-                new
-                {
-                    type = chunk.Type,
-                    text = chunk.Text,
-                    characterName = chunk.CharacterName,
-                    done = chunk.Done,
-                    reasoningText = chunk.ReasoningText,
-                },
-                reqCts.Token);
+            try
+            {
+                await watch.WaitAsync(TimeSpan.FromSeconds(1));
+            }
+            catch
+            {
+                /* 監視の終了は待たない */
+            }
         }
+    }
 
-        if (!headersSent)
+    private static async Task WatchClientDisconnect(NetworkStream stream, CancellationTokenSource reqCts, CancellationToken watchCt)
+    {
+        var one = new byte[1];
+        try
         {
-            await WriteJsonErrorAsync(stream, 500, "Empty response.", hostCt);
+            var read = await stream.ReadAsync(one, watchCt);
+            if (watchCt.IsCancellationRequested)
+                return;
+            if (read == 0)
+            {
+                try
+                {
+                    reqCts.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                    /* request already finished */
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            /* 応答が終わったので監視を閉じた */
+        }
+        catch (IOException)
+        {
+            try
+            {
+                reqCts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+                /* request already finished */
+            }
+        }
+        catch (ObjectDisposedException)
+        {
+            /* socket already closed */
         }
     }
 

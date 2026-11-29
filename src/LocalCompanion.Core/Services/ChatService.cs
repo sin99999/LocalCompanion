@@ -62,6 +62,7 @@ public sealed class ChatService
     private readonly ChatSearchService _chatSearch;
     private readonly LlamaOptions _opt;
     private readonly ChatExportPendingStore _exportPending = new();
+    private readonly DoorTurnSaveGate _doorTurnSave = new();
     private readonly ChatHistoryDigestStore _digestStore;
     private readonly ChatHistoryDigestWriter _digestWriter;
 
@@ -773,6 +774,9 @@ public sealed class ChatService
         ChatRequestDto req,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
+        if (req.LocalDoor)
+            _doorTurnSave.Begin();
+
         if (!await _llama.PingAsync(ct))
             throw new InvalidOperationException(LlamaServerClient.ConnectionFailedMessage);
 
@@ -1057,7 +1061,8 @@ public sealed class ChatService
 
         if (historyMode.Save
             && !string.IsNullOrWhiteSpace(historyMode.SessionId)
-            && !string.IsNullOrWhiteSpace(historyMode.PresetKey))
+            && !string.IsNullOrWhiteSpace(historyMode.PresetKey)
+            && (!req.LocalDoor || _doorTurnSave.TryClaim()))
         {
             SaveMessage(historyMode.SessionId, historyMode.PresetKey, "user", SummarizeForHistory(req));
             var historyReply = !string.IsNullOrWhiteSpace(reply) ? reply : reasoning;
@@ -1422,6 +1427,25 @@ public sealed class ChatService
         var cleaned = ChatExportReplySanitizer.StripFakeSaveClaims(reply);
         return await ChatTextExporter.AppendExportNoticeAsync(
             _llama, cleaned, export, ragSources, japaneseReply, _exportPending, sessionId, ct);
+    }
+
+    /// <summary>接続が切れたとき、届いた返事だけを窓口の履歴へ残します。</summary>
+    public void SaveInterruptedDoorReply(string sessionId, string presetKey, string userMessage, string partialAssistant)
+    {
+        var partial = partialAssistant.Trim();
+        if (partial.Length == 0)
+            return;
+        if (string.IsNullOrWhiteSpace(sessionId) || string.IsNullOrWhiteSpace(presetKey))
+            return;
+        if (string.IsNullOrWhiteSpace(userMessage))
+            return;
+        if (!_doorTurnSave.TryClaim())
+            return;
+
+        var req = new ChatRequestDto(userMessage.Trim(), LocalDoor: true, UseHistory: true, SessionId: sessionId);
+        SaveMessage(sessionId, presetKey, "user", SummarizeForHistory(req));
+        SaveMessage(sessionId, presetKey, "assistant", TruncateContent(partial, HistorySaveMaxChars));
+        TouchSession(sessionId, userMessage);
     }
 
     /// <summary>キャンセル時にユーザーメッセージだけ履歴へ残す。</summary>

@@ -258,6 +258,23 @@ public sealed class RemoteDoorService : IRemoteDoorHandler, IAsyncDisposable
         }
     }
 
+    public Task SaveInterruptedDoorReplyAsync(RemoteChatRequest request, string partialAssistant, CancellationToken ct)
+    {
+        var partial = partialAssistant.Trim();
+        if (partial.Length == 0 || string.IsNullOrWhiteSpace(request.Message))
+            return Task.CompletedTask;
+
+        var registered = _presets.List().Presets;
+        if (!RemoteDoorPolicy.TryValidatePresetFileName(request.PresetFileName, registered, out var presetFileName))
+            return Task.CompletedTask;
+
+        var presetKey = CharacterPresetService.ResolveSessionPresetKey(presetFileName);
+        var sessionId = RemoteDoorPolicy.SessionIdFor(presetKey);
+        _chat.EnsureDoorSession(sessionId, presetKey, RemoteDoorPolicy.SessionTitle);
+        _chat.SaveInterruptedDoorReply(sessionId, presetKey, request.Message, partial);
+        return Task.CompletedTask;
+    }
+
     public async Task<byte[]> SynthesizeTtsAsync(RemoteTtsRequest request, CancellationToken ct)
     {
         RemoteAccessSettingsDto snap;

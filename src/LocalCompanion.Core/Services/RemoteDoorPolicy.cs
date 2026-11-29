@@ -200,6 +200,11 @@ public static class RemoteDoorPolicy
         && !string.IsNullOrWhiteSpace(token)
         && token.Length >= MinTokenLength;
 
+    public static bool CanCopyRemoteSecret(bool tokenRevealed, string? token) =>
+        tokenRevealed
+        && !string.IsNullOrWhiteSpace(token)
+        && token.Length >= MinTokenLength;
+
     public static string FormatPairingPayload(string bindAddress, int port, string token)
     {
         var endpoint = BuildEndpointUrl(bindAddress, port);
@@ -219,6 +224,33 @@ public static class RemoteDoorPolicy
         if (token.Length <= 8)
             return new string('*', token.Length);
         return token[..4] + new string('*', Math.Min(16, token.Length - 8)) + token[^4..];
+    }
+}
+
+/// <summary>
+/// 窓口の1往復を、完了と切断のどちらが先でも一度だけ履歴へ残すための印です。
+/// </summary>
+public sealed class DoorTurnSaveGate
+{
+    private readonly object _gate = new();
+    private int _turn;
+    private int _stored = -1;
+
+    public void Begin()
+    {
+        lock (_gate)
+            _turn++;
+    }
+
+    public bool TryClaim()
+    {
+        lock (_gate)
+        {
+            if (_turn == 0 || _stored == _turn)
+                return false;
+            _stored = _turn;
+            return true;
+        }
     }
 }
 

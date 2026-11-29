@@ -209,6 +209,10 @@ public sealed class RemoteHttpHostTests
                 new RemoteCharacterItem("akari.json", "アカリ", false),
             }));
 
+        public bool HoldAfterFirstChunk { get; set; }
+        public string? InterruptedReply { get; private set; }
+        public TaskCompletionSource<bool> CancelSeen { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         public async IAsyncEnumerable<ChatStreamChunkDto> StreamChatAsync(
             RemoteChatRequest request,
             [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
@@ -217,8 +221,26 @@ public sealed class RemoteHttpHostTests
             LastPreset = request.PresetFileName;
             await Task.Yield();
             yield return new ChatStreamChunkDto("content", "こん");
+            if (HoldAfterFirstChunk)
+            {
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, ct);
+                }
+                catch (OperationCanceledException)
+                {
+                    CancelSeen.TrySetResult(true);
+                    yield break;
+                }
+            }
             yield return new ChatStreamChunkDto("content", "にちは");
             yield return new ChatStreamChunkDto("done", "こんにちは", CharacterName: "アカリ", Done: true);
+        }
+
+        public Task SaveInterruptedDoorReplyAsync(RemoteChatRequest request, string partialAssistant, CancellationToken ct)
+        {
+            InterruptedReply = partialAssistant;
+            return Task.CompletedTask;
         }
 
         public Task<byte[]> SynthesizeTtsAsync(RemoteTtsRequest request, CancellationToken ct)
@@ -400,6 +422,55 @@ public sealed class RemoteHttpHostTests
     }
 
     [Fact]
+    public async Task Host_ClientClose_CancelsTheSlowReplyAndKeepsTheSentText()
+    {
+        var token = RemoteDoorPolicy.GenerateToken();
+        var handler = new FakeRemoteHandler { HoldAfterFirstChunk = true };
+        await using var host = new RemoteHttpHost(IPAddress.Loopback, 0, token, handler);
+        host.Start();
+
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, host.BoundPort);
+        var body = """{"message":"こんにちは","presetFileName":"__none__","useReasoning":false}""";
+        var head =
+            "POST /api/remote/chat/stream HTTP/1.1\r\n" +
+            "Host: 127.0.0.1\r\n" +
+            $"Authorization: Bearer {token}\r\n" +
+            "Content-Type: application/json\r\n" +
+            $"Content-Length: {Encoding.UTF8.GetByteCount(body)}\r\n" +
+            "Connection: close\r\n\r\n" +
+            body;
+        var stream = client.GetStream();
+        await stream.WriteAsync(Encoding.UTF8.GetBytes(head));
+
+        var buffer = new byte[4096];
+        var got = new StringBuilder();
+        var readDeadline = DateTime.UtcNow.AddSeconds(3);
+        while (DateTime.UtcNow < readDeadline && !got.ToString().Contains("こん", StringComparison.Ordinal))
+        {
+            if (!stream.DataAvailable)
+            {
+                await Task.Delay(20);
+                continue;
+            }
+            var n = await stream.ReadAsync(buffer);
+            if (n == 0)
+                break;
+            got.Append(Encoding.UTF8.GetString(buffer, 0, n));
+        }
+
+        Assert.Contains("こん", got.ToString(), StringComparison.Ordinal);
+        client.Close();
+
+        var deadline = DateTime.UtcNow.AddSeconds(2);
+        while (handler.InterruptedReply is null && DateTime.UtcNow < deadline)
+            await Task.Delay(20);
+
+        Assert.Equal("こん", handler.InterruptedReply);
+        Assert.True(handler.CancelSeen.Task.IsCompletedSuccessfully);
+    }
+
+    [Fact]
     public void RemoteSettingsLocalizationKeysExistInAllTenLanguages()
     {
         var keys = new[]
@@ -465,5 +536,20 @@ public sealed class RemoteHttpHostTests
         Assert.True(RemoteDoorPolicy.CanExposePairingQr(true, "192.168.1.20", token));
         Assert.False(RemoteDoorPolicy.CanExposePairingQr(true, "127.0.0.1", token));
         Assert.False(RemoteDoorPolicy.CanExposePairingQr(true, "192.168.1.20", "short"));
+        Assert.False(RemoteDoorPolicy.CanCopyRemoteSecret(false, token));
+        Assert.True(RemoteDoorPolicy.CanCopyRemoteSecret(true, token));
+        Assert.False(RemoteDoorPolicy.CanCopyRemoteSecret(true, "short"));
+    }
+
+    [Fact]
+    public void DoorTurnSaveGate_ClaimsOncePerTurn()
+    {
+        var gate = new DoorTurnSaveGate();
+        Assert.False(gate.TryClaim());
+        gate.Begin();
+        Assert.True(gate.TryClaim());
+        Assert.False(gate.TryClaim());
+        gate.Begin();
+        Assert.True(gate.TryClaim());
     }
 }
