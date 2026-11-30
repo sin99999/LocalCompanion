@@ -68,3 +68,15 @@ public sealed record RemoteChatRequest(
 public sealed record RemoteTtsRequest(
     [property: JsonPropertyName("text")] string Text,
     [property: JsonPropertyName("speakerId")] int? SpeakerId = null);
+
+public sealed record RemoteVoicevoxSpeakerItem(
+    [property: JsonPropertyName("id")] int Id,
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("style")] string Style);
+
+public sealed record RemoteVoicevoxSpeakersResponse(
+    [property: JsonPropertyName("speakerId")] int SpeakerId,
+    [property: JsonPropertyName("speakers")] IReadOnlyList<RemoteVoicevoxSpeakerItem> Speakers);
+
+public sealed record RemoteVoicevoxSpeakerRequest(
+    [property: JsonPropertyName("speakerId")] int? SpeakerId = null);

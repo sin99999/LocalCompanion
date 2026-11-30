@@ -37,6 +37,23 @@ public static class RemoteDoorPolicy
         return null;
     }
 
+    /// <summary>入っている話者の番号だけを返す。一覧に無い番号は拒む。</summary>
+    public static VoicevoxSpeakerStyleDto? FindSpeaker(
+        int speakerId,
+        IReadOnlyList<VoicevoxSpeakerStyleDto> installed)
+    {
+        if (speakerId < 0)
+            return null;
+
+        foreach (var style in installed)
+        {
+            if (style.Id == speakerId)
+                return style;
+        }
+
+        return null;
+    }
+
     public static string? RefusalForTts(string? text)
     {
         if (string.IsNullOrWhiteSpace(text))

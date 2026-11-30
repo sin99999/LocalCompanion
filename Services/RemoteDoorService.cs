@@ -311,6 +311,86 @@ public sealed class RemoteDoorService : IRemoteDoorHandler, IAsyncDisposable
         }
     }
 
+    public async Task<RemoteVoicevoxSpeakersResponse> GetVoicevoxSpeakersAsync(CancellationToken ct)
+    {
+        EnsureVoicevoxAllowed();
+        var speakers = await ListRemoteSpeakersAsync(ct);
+        var current = _voicevoxSettings.Load().SpeakerId;
+        return new RemoteVoicevoxSpeakersResponse(current, speakers);
+    }
+
+    public async Task<RemoteVoicevoxSpeakersResponse> SetVoicevoxSpeakerAsync(
+        RemoteVoicevoxSpeakerRequest request,
+        CancellationToken ct)
+    {
+        EnsureVoicevoxAllowed();
+        if (request.SpeakerId is null)
+            throw new RemoteDoorException(400, "speakerId is required.");
+
+        IReadOnlyList<VoicevoxSpeakerStyleDto> installed;
+        try
+        {
+            installed = await _voicevoxClient.ListSpeakersAsync(ct);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            throw new RemoteDoorException(503, "VOICEVOX is not available.");
+        }
+
+        if (RemoteDoorPolicy.FindSpeaker(request.SpeakerId.Value, installed) is null)
+            throw new RemoteDoorException(400, "Unknown speaker.");
+
+        var settings = _voicevoxSettings.Load();
+        settings.SpeakerId = request.SpeakerId.Value;
+        settings.SpeakerChosenByUser = true;
+        _voicevoxSettings.Save(settings);
+        return new RemoteVoicevoxSpeakersResponse(request.SpeakerId.Value, MapSpeakers(installed));
+    }
+
+    private void EnsureVoicevoxAllowed()
+    {
+        RemoteAccessSettingsDto snap;
+        lock (_hostGate)
+            snap = _activeSettings.Clone();
+
+        if (!snap.AllowVoicevox)
+            throw new RemoteDoorException(403, "VOICEVOX remote access is disabled.");
+    }
+
+    private async Task<IReadOnlyList<RemoteVoicevoxSpeakerItem>> ListRemoteSpeakersAsync(CancellationToken ct)
+    {
+        try
+        {
+            var installed = await _voicevoxClient.ListSpeakersAsync(ct);
+            return MapSpeakers(installed);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (RemoteDoorException)
+        {
+            throw;
+        }
+        catch
+        {
+            throw new RemoteDoorException(503, "VOICEVOX is not available.");
+        }
+    }
+
+    private static IReadOnlyList<RemoteVoicevoxSpeakerItem> MapSpeakers(
+        IReadOnlyList<VoicevoxSpeakerStyleDto> installed)
+    {
+        var list = new List<RemoteVoicevoxSpeakerItem>(installed.Count);
+        foreach (var style in installed)
+            list.Add(new RemoteVoicevoxSpeakerItem(style.Id, style.SpeakerName, style.StyleName));
+        return list;
+    }
+
     private static async Task DisposeHostSafeAsync(RemoteHttpHost host)
     {
         try

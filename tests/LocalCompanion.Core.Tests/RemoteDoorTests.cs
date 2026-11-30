@@ -100,6 +100,24 @@ public sealed class RemoteDoorPolicyTests
         Assert.False(RemoteDoorPolicy.VerifyBearerHeader(null, token));
         Assert.False(RemoteDoorPolicy.VerifyBearerHeader("Bearer short", "short"));
     }
+
+    [Fact]
+    public void FindSpeaker_AcceptsOnlyAnInstalledId()
+    {
+        var installed = new[]
+        {
+            new VoicevoxSpeakerStyleDto(3, "ずんだもん", "ノーマル"),
+            new VoicevoxSpeakerStyleDto(1, "四国めたん", "あまあま"),
+        };
+
+        var picked = RemoteDoorPolicy.FindSpeaker(1, installed);
+        Assert.NotNull(picked);
+        Assert.Equal("四国めたん", picked!.SpeakerName);
+        Assert.Equal("あまあま", picked.StyleName);
+        Assert.Null(RemoteDoorPolicy.FindSpeaker(9, installed));
+        Assert.Null(RemoteDoorPolicy.FindSpeaker(-1, installed));
+        Assert.Null(RemoteDoorPolicy.FindSpeaker(3, Array.Empty<VoicevoxSpeakerStyleDto>()));
+    }
 }
 
 public sealed class RemoteAccessSettingsStoreTests
@@ -249,6 +267,34 @@ public sealed class RemoteHttpHostTests
                 throw new RemoteDoorException(403, "VOICEVOX remote access is disabled.");
             return Task.FromResult(new byte[] { (byte)'R', (byte)'I', (byte)'F', (byte)'F', 0, 0, 0, 0 });
         }
+
+        public int SpeakerId { get; private set; } = 3;
+
+        public Task<RemoteVoicevoxSpeakersResponse> GetVoicevoxSpeakersAsync(CancellationToken ct)
+        {
+            if (!VoicevoxEnabled)
+                throw new RemoteDoorException(403, "VOICEVOX remote access is disabled.");
+            return Task.FromResult(SpeakerResponse());
+        }
+
+        public Task<RemoteVoicevoxSpeakersResponse> SetVoicevoxSpeakerAsync(
+            RemoteVoicevoxSpeakerRequest request,
+            CancellationToken ct)
+        {
+            if (!VoicevoxEnabled)
+                throw new RemoteDoorException(403, "VOICEVOX remote access is disabled.");
+            if (request.SpeakerId is not 3 and not 1)
+                throw new RemoteDoorException(400, "Unknown speaker.");
+            SpeakerId = request.SpeakerId.Value;
+            return Task.FromResult(SpeakerResponse());
+        }
+
+        private RemoteVoicevoxSpeakersResponse SpeakerResponse() =>
+            new(SpeakerId, new[]
+            {
+                new RemoteVoicevoxSpeakerItem(3, "ずんだもん", "ノーマル"),
+                new RemoteVoicevoxSpeakerItem(1, "四国めたん", "あまあま"),
+            });
     }
 
     [Fact]
@@ -554,5 +600,50 @@ public sealed class RemoteHttpHostTests
         Assert.False(gate.TryClaim());
         gate.Begin();
         Assert.True(gate.TryClaim());
+    }
+
+    [Fact]
+    public async Task Host_ChangesOnlyTheInstalledVoicevoxSpeaker()
+    {
+        var token = RemoteDoorPolicy.GenerateToken();
+        var handler = new FakeRemoteHandler();
+        await using var host = new RemoteHttpHost(IPAddress.Loopback, 0, token, handler);
+        host.Start();
+
+        var baseUrl = $"http://127.0.0.1:{host.BoundPort}";
+        using var http = new HttpClient();
+
+        using (var noAuth = await http.GetAsync($"{baseUrl}/api/remote/voicevox/speakers"))
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, noAuth.StatusCode);
+        }
+
+        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using (var listResp = await http.GetAsync($"{baseUrl}/api/remote/voicevox/speakers"))
+        {
+            Assert.Equal(HttpStatusCode.OK, listResp.StatusCode);
+            var body = await listResp.Content.ReadAsStringAsync();
+            Assert.Contains("ずんだもん", body);
+            Assert.Contains("\"speakerId\":3", body);
+        }
+
+        using var missing = new StringContent("{}", Encoding.UTF8, "application/json");
+        using (var missingResp = await http.PostAsync($"{baseUrl}/api/remote/voicevox/speaker", missing))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, missingResp.StatusCode);
+        }
+
+        using var unknown = new StringContent("{\"speakerId\":9}", Encoding.UTF8, "application/json");
+        using (var unknownResp = await http.PostAsync($"{baseUrl}/api/remote/voicevox/speaker", unknown))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, unknownResp.StatusCode);
+        }
+
+        using var change = new StringContent("{\"speakerId\":1}", Encoding.UTF8, "application/json");
+        using var changeResp = await http.PostAsync($"{baseUrl}/api/remote/voicevox/speaker", change);
+        Assert.Equal(HttpStatusCode.OK, changeResp.StatusCode);
+        var changed = await changeResp.Content.ReadAsStringAsync();
+        Assert.Contains("\"speakerId\":1", changed);
+        Assert.Equal(1, handler.SpeakerId);
     }
 }

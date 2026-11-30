@@ -14,11 +14,13 @@ public interface IRemoteDoorHandler
     IAsyncEnumerable<ChatStreamChunkDto> StreamChatAsync(RemoteChatRequest request, CancellationToken ct);
     Task SaveInterruptedDoorReplyAsync(RemoteChatRequest request, string partialAssistant, CancellationToken ct);
     Task<byte[]> SynthesizeTtsAsync(RemoteTtsRequest request, CancellationToken ct);
+    Task<RemoteVoicevoxSpeakersResponse> GetVoicevoxSpeakersAsync(CancellationToken ct);
+    Task<RemoteVoicevoxSpeakersResponse> SetVoicevoxSpeakerAsync(RemoteVoicevoxSpeakerRequest request, CancellationToken ct);
 }
 
 /// <summary>
 /// 管理者権限不要な TcpListener ベースの軽量 HTTP/1.1 + SSE 受付ホスト。
-/// 全エンドポイントで Bearer トークン認証を必須とし、許可された 4 つの口だけを扱う。
+/// 全エンドポイントで Bearer トークン認証を必須とし、許可された口だけを扱う。
 /// </summary>
 public sealed class RemoteHttpHost : IAsyncDisposable
 {
@@ -273,6 +275,27 @@ public sealed class RemoteHttpHost : IAsyncDisposable
 
                 var wav = await _handler.SynthesizeTtsAsync(ttsReq, ct);
                 await WriteBinaryAsync(stream, 200, "audio/wav", wav, ct);
+                return;
+            }
+
+            if (method == "GET" && path == "/api/remote/voicevox/speakers")
+            {
+                var speakers = await _handler.GetVoicevoxSpeakersAsync(ct);
+                await WriteJsonAsync(stream, 200, speakers, ct);
+                return;
+            }
+
+            if (method == "POST" && path == "/api/remote/voicevox/speaker")
+            {
+                var speakerReq = DeserializeBody<RemoteVoicevoxSpeakerRequest>(req.Body);
+                if (speakerReq?.SpeakerId is null)
+                {
+                    await WriteJsonErrorAsync(stream, 400, "speakerId is required.", ct);
+                    return;
+                }
+
+                var speakers = await _handler.SetVoicevoxSpeakerAsync(speakerReq, ct);
+                await WriteJsonAsync(stream, 200, speakers, ct);
                 return;
             }
 
