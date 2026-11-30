@@ -163,6 +163,16 @@
       <li>Scanned image-only PDFs (with no text layer) are not searchable yet; OCR is not implemented. Use text PDFs, Markdown, or plain text. This is separate from reading text in a chat image attachment (Vision).</li>
     </ul>
 
+    <h2>The phone cannot connect</h2>
+    <ul>
+      <li>The feature is off at first. Turn on smartphone remote connection under <strong>Settings → General</strong>, then open the connection and pairing section.</li>
+      <li><code>127.0.0.1</code> is this PC. A phone cannot reach it.</li>
+      <li>On the same home network, choose that network’s address. Tailscale is not required. Keep the phone on that same network.</li>
+      <li>From outside the home, install Tailscale on both the PC and the phone and sign in with the same account. Choose the address that starts with <code>100.64</code>, and keep Tailscale connected on the phone. Use the numeric address from the list, not a host name. If it is missing, refresh the list.</li>
+      <li>Show the pairing key before scanning the QR or copying the connection info. The app does not listen on a public internet address or on <code>0.0.0.0</code>. Do not open a router port.</li>
+      <li>The app does not change the firewall. If the phone still cannot connect, allow inbound TCP <code>8787</code> for LocalCompanion on private networks. Do not paste the pairing key in a public place.</li>
+    </ul>
+
     <h2>Privacy and network</h2>
     <ul>
       <li>Conversation, RAG, and attachment text are processed on this PC.</li>
