@@ -279,6 +279,16 @@
                             <ToggleSwitch IsOn="{x:Bind ViewModel.RemoteEnabled, Mode=TwoWay}" OffContent="{x:Bind ViewModel.UiOff, Mode=OneWay}" OnContent="{x:Bind ViewModel.UiOn, Mode=OneWay}" />
                             <TextBlock Style="{StaticResource SettingsHintTextStyle}" Text="{x:Bind ViewModel.UiRemoteHint, Mode=OneWay}" TextWrapping="WrapWholeWords" />
                             <TextBlock Style="{StaticResource SettingsHintTextStyle}" Text="{x:Bind ViewModel.RemoteStatusText, Mode=OneWay}" TextWrapping="WrapWholeWords" />
+                            <TextBlock
+                                Style="{StaticResource SettingsHintTextStyle}"
+                                Text="{x:Bind ViewModel.RemoteFirewallHint, Mode=OneWay}"
+                                TextWrapping="WrapWholeWords"
+                                Visibility="{x:Bind ViewModel.RemoteFirewallHelpVisibility, Mode=OneWay}" />
+                            <Button
+                                HorizontalAlignment="Left"
+                                Command="{x:Bind ViewModel.RequestRemoteFirewallCommand}"
+                                Content="{x:Bind ViewModel.UiRemoteFirewallAllow, Mode=OneWay}"
+                                Visibility="{x:Bind ViewModel.RemoteFirewallHelpVisibility, Mode=OneWay}" />
                             <ToggleButton IsChecked="{x:Bind ViewModel.RemoteDetailsOpen, Mode=TwoWay}" Style="{StaticResource SettingsDisclosureButtonStyle}">
                                 <Grid>
                                     <Grid.ColumnDefinitions>

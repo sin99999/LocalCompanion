@@ -377,6 +377,8 @@ internal static partial class LocalizationResources
         ["Settings.Remote.AllowMemoryAndRag"] = "원격 대화에서도 기억과 RAG 사용",
         ["Settings.Remote.AllowVoicevox"] = "원격 VOICEVOX 음성 합성 허용",
         ["Settings.Remote.Limits"] = "페어링 키가 없는 연결은 모두 거부됩니다. 파일 저장, 캐릭터 설정 변경, 자동 웹 검색은 원격에서 동작하지 않습니다. llama-server와 VOICEVOX는 127.0.0.1에 유지됩니다.",
+        ["Settings.Remote.FirewallNeeded"] = "휴대폰에서 이 PC에 닿게 하려면, 이 앱의 TCP {0}을 집 네트워크와 Tailscale에서만 허용하세요. 공개 인터넷 전체는 열지 않습니다. 버튼을 누르면 Windows의 허용 화면이 열립니다.",
+        ["Settings.Remote.FirewallAllow"] = "Windows에 수신 허용을 요청",
         ["Settings.General.LlamaAutoUpdate"] = "시작할 때마다 llama.cpp 업데이트",
         ["Settings.General.LlamaAutoUpdate.Hint"] = "끄면 이미 들어 있는 llama.cpp 그대로 시작합니다. 아직 없으면 처음 한 번만 받습니다. GPU를 바꾸면 다음에 시작할 때 그 GPU용 llama.cpp를 받습니다.",
         ["Settings.General.JuliaDecision"] = "Julia-1(판단 담당) 사용",

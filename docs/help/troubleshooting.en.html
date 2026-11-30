@@ -170,7 +170,7 @@
       <li>On the same home network, choose that network’s address. Tailscale is not required. Keep the phone on that same network.</li>
       <li>From outside the home, install Tailscale on both the PC and the phone and sign in with the same account. Choose the address that starts with <code>100.64</code>, and keep Tailscale connected on the phone. Use the numeric address from the list, not a host name. If it is missing, refresh the list.</li>
       <li>Show the pairing key before scanning the QR or copying the connection info. The app does not listen on a public internet address or on <code>0.0.0.0</code>. Do not open a router port.</li>
-      <li>The app does not change the firewall. If the phone still cannot connect, allow inbound TCP <code>8787</code> for LocalCompanion on private networks. Do not paste the pairing key in a public place.</li>
+      <li>When remote connection is on and the address can be reached from a phone, the app asks Windows to allow inbound traffic. The allow is only this app's TCP port, and only from home networks and Tailscale. It does not turn the firewall off or open the public internet. If you choose No, use the button in Settings to ask again. Do not paste the pairing key in a public place.</li>
     </ul>
 
     <h2>Privacy and network</h2>

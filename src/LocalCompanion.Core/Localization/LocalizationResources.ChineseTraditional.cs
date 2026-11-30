@@ -371,6 +371,8 @@ internal static partial class LocalizationResources
         ["Settings.Remote.AllowMemoryAndRag"] = "遠端對話時允許使用記憶與 RAG",
         ["Settings.Remote.AllowVoicevox"] = "允許遠端合成 VOICEVOX 語音",
         ["Settings.Remote.Limits"] = "沒有配對金鑰的連線都會被拒絕。遠端介面禁止寫入檔案、修改角色設定與自動網路搜尋。llama-server 與 VOICEVOX 仍保持在 127.0.0.1。",
+        ["Settings.Remote.FirewallNeeded"] = "若要讓手機連到這台電腦，請只允許此應用程式的 TCP {0} 接收家庭網路和 Tailscale 的連線。這不會對整個網際網路開放。按下按鈕後，會開啟 Windows 的許可畫面。",
+        ["Settings.Remote.FirewallAllow"] = "請 Windows 允許接收",
         ["Settings.General.LlamaAutoUpdate"] = "每次啟動時更新 llama.cpp",
         ["Settings.General.LlamaAutoUpdate.Hint"] = "關閉後，會用已經放好的 llama.cpp 啟動。還沒有的時候，只在第一次取得。變更 GPU 後，下次啟動時會取得適合該 GPU 的 llama.cpp。",
         ["Settings.General.JuliaDecision"] = "使用 Julia-1（判斷助手）",

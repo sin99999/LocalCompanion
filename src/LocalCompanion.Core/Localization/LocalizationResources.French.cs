@@ -371,6 +371,8 @@ internal static partial class LocalizationResources
         ["Settings.Remote.AllowMemoryAndRag"] = "Autoriser la mémoire et le RAG à distance",
         ["Settings.Remote.AllowVoicevox"] = "Autoriser l'audio VOICEVOX à distance",
         ["Settings.Remote.Limits"] = "Toute requête sans clé d'appairage est refusée. L'écriture de fichiers, la modification de personnage et la recherche web automatique restent désactivées. llama-server et VOICEVOX restent sur 127.0.0.1.",
+        ["Settings.Remote.FirewallNeeded"] = "Pour joindre ce PC depuis un téléphone, autorisez le TCP {0} de cette application uniquement pour le réseau domestique et Tailscale. Cela n'ouvre pas l'Internet public. Le bouton ouvre l'écran d'autorisation de Windows.",
+        ["Settings.Remote.FirewallAllow"] = "Demander à Windows d'autoriser la réception",
         ["Settings.General.LlamaAutoUpdate"] = "Mettre à jour llama.cpp à chaque démarrage",
         ["Settings.General.LlamaAutoUpdate.Hint"] = "Si cette option est désactivée, l’application démarre avec le llama.cpp déjà présent. S’il n’y en a pas encore, le téléchargement n’a lieu qu’une fois. Après un changement de GPU, le prochain démarrage télécharge le llama.cpp pour ce GPU.",
         ["Settings.General.JuliaDecision"] = "Utiliser Julia-1 (l’aide à la décision)",

@@ -16,6 +16,7 @@ public partial class SettingsPageViewModel
 {
     private bool _suppressRemoteSave;
     private string _remoteRawToken = "";
+    private string? _firewallAutoKey;
     private DispatcherQueueTimer? _remoteCopyResetTimer;
 
     public ObservableCollection<RemoteBindAddressChoiceViewModel> RemoteBindAddressChoices { get; } = new();
@@ -53,6 +54,10 @@ public partial class SettingsPageViewModel
         _loc.Get(RemoteTokenRevealed ? "Settings.Remote.HideToken" : "Settings.Remote.ShowToken");
 
     public string RemoteStatusText { get; private set; } = "";
+    public string RemoteFirewallHint { get; private set; } = "";
+
+    public Visibility RemoteFirewallHelpVisibility =>
+        string.IsNullOrEmpty(RemoteFirewallHint) ? Visibility.Collapsed : Visibility.Visible;
 
     public string UiRemoteEnabled { get; private set; } = "";
     public string UiRemoteHint { get; private set; } = "";
@@ -67,6 +72,7 @@ public partial class SettingsPageViewModel
     public string UiRemoteLimits { get; private set; } = "";
     public string UiRemoteQrCaption { get; private set; } = "";
     public string UiRemoteLoopbackWarning { get; private set; } = "";
+    public string UiRemoteFirewallAllow { get; private set; } = "";
     public string RemoteTokenCopyLabel { get; private set; } = "";
     public string RemotePairingCopyLabel { get; private set; } = "";
 
@@ -137,6 +143,7 @@ public partial class SettingsPageViewModel
         UpdateRemoteStatusText();
         RefreshRemotePairingQr();
         NotifyRemoteCopyCommands();
+        RefreshRemoteFirewallHelp(askWindows: false);
     }
 
     [RelayCommand]
@@ -238,6 +245,7 @@ public partial class SettingsPageViewModel
         UpdateRemoteStatusText();
         RefreshRemotePairingQr();
         NotifyRemoteCopyCommands();
+        RefreshRemoteFirewallHelp(askWindows: true);
     }
 
     private void RefreshRemoteBindAddressChoicesCore(string selectedAddress)
@@ -317,6 +325,9 @@ public partial class SettingsPageViewModel
         UiRemoteLimits = _loc.Get("Settings.Remote.Limits");
         UiRemoteQrCaption = _loc.Get("Settings.Remote.QrCaption");
         UiRemoteLoopbackWarning = _loc.Get("Settings.Remote.LoopbackWarning");
+        UiRemoteFirewallAllow = _loc.Get("Settings.Remote.FirewallAllow");
+        if (!string.IsNullOrEmpty(RemoteFirewallHint))
+            RemoteFirewallHint = FormatFirewallHint();
         RemoteTokenCopyLabel = _loc.Get("Common.Copy");
         RemotePairingCopyLabel = _loc.Get("Settings.Remote.CopyPairing");
 
@@ -349,9 +360,76 @@ public partial class SettingsPageViewModel
         OnPropertyChanged(nameof(UiRemoteLimits));
         OnPropertyChanged(nameof(UiRemoteQrCaption));
         OnPropertyChanged(nameof(UiRemoteLoopbackWarning));
+        OnPropertyChanged(nameof(UiRemoteFirewallAllow));
+        OnPropertyChanged(nameof(RemoteFirewallHint));
         OnPropertyChanged(nameof(RemoteTokenCopyLabel));
         OnPropertyChanged(nameof(RemotePairingCopyLabel));
         OnPropertyChanged(nameof(RemoteToggleTokenLabel));
+    }
+
+    [RelayCommand]
+    private void RequestRemoteFirewall()
+    {
+        var port = ParseRemotePortOrDefault();
+        if (RemoteFirewallConsent.Request(port) == RemoteFirewallConsentResult.Allowed)
+        {
+            SetFirewallHint("");
+            return;
+        }
+
+        SetFirewallHint(FormatFirewallHint());
+    }
+
+    private void RefreshRemoteFirewallHelp(bool askWindows)
+    {
+        var port = ParseRemotePortOrDefault();
+        var bind = SelectedRemoteBindAddress?.Address;
+        var program = Environment.ProcessPath;
+        IReadOnlyList<RemoteFirewallRuleView> rules;
+        try
+        {
+            rules = string.IsNullOrWhiteSpace(program)
+                ? []
+                : RemoteFirewallWindows.ReadRulesFor(program);
+        }
+        catch (Exception ex)
+        {
+            StartupLog.Write(ex, "Remote firewall read");
+            rules = [];
+        }
+
+        var need = RemoteFirewallPlan.Decide(RemoteEnabled, bind, port, program, rules);
+        if (need != RemoteFirewallNeed.AskWindows)
+        {
+            SetFirewallHint("");
+            return;
+        }
+
+        if (askWindows)
+        {
+            var key = bind + "|" + port.ToString();
+            if (_firewallAutoKey != key)
+            {
+                _firewallAutoKey = key;
+                if (RemoteFirewallConsent.Request(port) == RemoteFirewallConsentResult.Allowed)
+                {
+                    SetFirewallHint("");
+                    return;
+                }
+            }
+        }
+
+        SetFirewallHint(FormatFirewallHint());
+    }
+
+    private string FormatFirewallHint() =>
+        string.Format(_loc.Get("Settings.Remote.FirewallNeeded"), ParseRemotePortOrDefault());
+
+    private void SetFirewallHint(string hint)
+    {
+        RemoteFirewallHint = hint;
+        OnPropertyChanged(nameof(RemoteFirewallHint));
+        OnPropertyChanged(nameof(RemoteFirewallHelpVisibility));
     }
 
     private void RefreshRemotePairingQr()

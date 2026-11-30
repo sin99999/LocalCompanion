@@ -377,6 +377,8 @@ internal static partial class LocalizationResources
         ["Settings.Remote.AllowMemoryAndRag"] = "Разрешить память и RAG в удалённом чате",
         ["Settings.Remote.AllowVoicevox"] = "Разрешить звук VOICEVOX в удалённом чате",
         ["Settings.Remote.Limits"] = "Запросы без ключа сопряжения отклоняются. Запись файлов, изменение персонажа и автопоиск в сети отключены. llama-server и VOICEVOX остаются на 127.0.0.1.",
+        ["Settings.Remote.FirewallNeeded"] = "Чтобы телефон достучался до этого ПК, разрешите TCP {0} этого приложения только для домашней сети и Tailscale. Публичный интернет при этом не открывается. Кнопка открывает запрос разрешения Windows.",
+        ["Settings.Remote.FirewallAllow"] = "Попросить Windows разрешить приём",
         ["Settings.General.LlamaAutoUpdate"] = "Обновлять llama.cpp при каждом запуске",
         ["Settings.General.LlamaAutoUpdate.Hint"] = "Если выключить, приложение запускается с тем llama.cpp, который уже есть. Если его ещё нет, загрузка будет только один раз. После смены GPU при следующем запуске скачается llama.cpp для этого GPU.",
         ["Settings.General.JuliaDecision"] = "Использовать Julia-1 (помощника для решения)",

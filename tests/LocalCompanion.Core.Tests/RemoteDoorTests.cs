@@ -494,6 +494,8 @@ public sealed class RemoteHttpHostTests
             "Settings.Remote.AllowMemoryAndRag",
             "Settings.Remote.AllowVoicevox",
             "Settings.Remote.Limits",
+            "Settings.Remote.FirewallNeeded",
+            "Settings.Remote.FirewallAllow",
             "Settings.Remote.StatusStopped",
             "Settings.Remote.StatusListening",
             "Settings.Remote.StatusError",
@@ -509,6 +511,7 @@ public sealed class RemoteHttpHostTests
             }
 
             Assert.Contains("{0}", table["Settings.Remote.StatusListening"], StringComparison.Ordinal);
+            Assert.Contains("{0}", table["Settings.Remote.FirewallNeeded"], StringComparison.Ordinal);
         }
     }
 

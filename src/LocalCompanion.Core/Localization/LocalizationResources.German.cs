@@ -371,6 +371,8 @@ internal static partial class LocalizationResources
         ["Settings.Remote.AllowMemoryAndRag"] = "Erinnerung und RAG im Fern-Chat erlauben",
         ["Settings.Remote.AllowVoicevox"] = "VOICEVOX-Audio im Fern-Chat erlauben",
         ["Settings.Remote.Limits"] = "Anfragen ohne Kopplungsschlüssel werden abgelehnt. Dateiexport, Charakteränderungen und automatische Websuche bleiben gesperrt. llama-server und VOICEVOX bleiben auf 127.0.0.1.",
+        ["Settings.Remote.FirewallNeeded"] = "Damit ein Telefon diesen PC erreicht, erlauben Sie TCP {0} dieser App nur für Heimnetzwerke und Tailscale. Das öffentliche Internet wird dabei nicht geöffnet. Die Schaltfläche öffnet die Windows-Abfrage.",
+        ["Settings.Remote.FirewallAllow"] = "Windows um Empfangserlaubnis bitten",
         ["Settings.General.LlamaAutoUpdate"] = "llama.cpp bei jedem Start aktualisieren",
         ["Settings.General.LlamaAutoUpdate.Hint"] = "Wenn ausgeschaltet, startet die Anwendung mit dem bereits vorhandenen llama.cpp. Fehlt es noch, erfolgt der Download nur einmal. Nach einem GPU-Wechsel lädt der nächste Start das llama.cpp für diese GPU.",
         ["Settings.General.JuliaDecision"] = "Julia-1 (die Entscheidungshelferin) verwenden",

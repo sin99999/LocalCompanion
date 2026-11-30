@@ -13,6 +13,12 @@ public static class Program
             return;
         }
 
+        if (RemoteFirewallPlan.IsInstallRequest(args))
+        {
+            Environment.Exit(RemoteFirewallWindows.InstallFromArgs(args));
+            return;
+        }
+
         WinRT.ComWrappersSupport.InitializeComWrappers();
         Microsoft.UI.Xaml.Application.Start(p =>
         {
