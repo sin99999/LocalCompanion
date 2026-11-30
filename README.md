@@ -69,7 +69,7 @@ WinUI の実行に必要なファイルはアプリに同梱されています�
 
 ## フォルダ構成（配布 ZIP）
 
-GitHub Releases の Assets から **`LocalCompanion-{バージョン}.zip`**（例: `LocalCompanion-1.3.2.zip`）をダウンロードし、展開してください。
+GitHub Releases の Assets から **`LocalCompanion-{バージョン}.zip`**（例: `LocalCompanion-1.3.3.zip`）をダウンロードし、展開してください。
 
 ZIP を展開すると、おおむね次の構成になります（`data\` と `tools\` は初回起動後に作成されます）。
 
@@ -209,7 +209,7 @@ Then **restart LocalCompanion** (or reopen Settings) so the **VOICEVOX** tab app
 
 ## スマートフォンから接続する
 
-Android 向けの LocalCompanionMini から、このパソコンの会話と読み上げを使えます。はじめはオフです。接続先のアドレスとペアリング鍵は、配布 ZIP にもソースにも入っていません。使う人のパソコンで、その人のアドレスと鍵を作ります。
+Android 向けの [LocalCompanionMini](https://github.com/sin99999/LocalCompanionMini) から、このパソコンの会話と読み上げを使えます。はじめはオフです。接続先のアドレスとペアリング鍵は、配布 ZIP にもソースにも入っていません。使う人のパソコンで、その人のアドレスと鍵を作ります。
 
 1. **設定 → 基本設定** で「スマートフォン連携（遠隔接続）を使う」をオンにします。
 2. 「接続先とペアリング鍵の設定」を開きます。
