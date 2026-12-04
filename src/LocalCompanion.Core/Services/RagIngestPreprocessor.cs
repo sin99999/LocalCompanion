@@ -20,4 +20,5 @@ public sealed record RagIngestOptions(
     bool UseHtmlMarkdown = true,
     bool UseLlmStructurer = false,
     bool SaveStructurerCache = false,
-    bool UsePdfLayoutReader = false);
+    bool UsePdfLayoutReader = false,
+    bool UseCompiledNotes = true);

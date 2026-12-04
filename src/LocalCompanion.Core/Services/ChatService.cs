@@ -1623,6 +1623,14 @@ public sealed class ChatService
 
         var block = RagPromptBudget.FormatHits(hits, plan, _opt.RagPromptHitMaxChars, _opt.RagPromptBlockMaxChars);
         systemParts.Add(ChatSystemPromptTexts.RagHitsHeader(japanese) + "\n" + block);
+        if (RagCompiledNotePrompt.Include(plan.Intent, rules.Legal))
+        {
+            var matched = _rag.FindCompiledNotes(plan.EffectiveQuery);
+            var noteBlock = RagCompiledNotePrompt.Format(matched, matched, japanese);
+            if (noteBlock.Length > 0)
+                systemParts.Add(noteBlock);
+        }
+
         return hits.Select((h, i) => h.FormatSourceLabel(i)).ToArray();
     }
 

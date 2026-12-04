@@ -29,6 +29,9 @@ public sealed class AppSettingsDto
     /// <summary>PDF 取込時にレイアウト解析（見出し・ヘッダ除去）を使う。</summary>
     public bool RagUsePdfLayoutReader { get; set; }
 
+    /// <summary>取込後に、本文の主張を別のノートとして残す。元の資料は書き換えない。</summary>
+    public bool RagUseCompiledNotes { get; set; } = true;
+
     /// <summary>会話をまたいで覚える長期記憶を有効にする。</summary>
     public bool MemoryEnabled { get; set; } = true;
 
@@ -87,6 +90,7 @@ public sealed class AppSettingsDto
         RagUseLlmStructurer = RagUseLlmStructurer,
         RagSaveStructurerCache = RagSaveStructurerCache,
         RagUsePdfLayoutReader = RagUsePdfLayoutReader,
+        RagUseCompiledNotes = RagUseCompiledNotes,
         MemoryEnabled = MemoryEnabled,
         MemoryAutoExtractOnClose = MemoryAutoExtractOnClose,
         HistoryDigestEnabled = HistoryDigestEnabled,

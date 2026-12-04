@@ -310,6 +310,8 @@ internal static partial class LocalizationResources
         ["Settings.Rag.HtmlMarkdown.Hint"] = "웹 페이지와 HTML 파일을 가져올 때 # 제목을 붙여 RAG 품질을 높입니다.",
         ["Settings.Rag.LlmStructurer"] = "가져올 때 로컬 AI로 구조화",
         ["Settings.Rag.LlmStructurer.Hint"] = "로컬 LLM으로 PDF 등을 Markdown에 가까운 텍스트로 다듬은 뒤 RAG에 색인합니다. 느리고 가져오는 동안 채팅이 지연될 수 있습니다.",
+        ["Settings.Rag.CompiledNotes"] = "지식 노트를 따로 남기기",
+        ["Settings.Rag.CompiledNotes.Hint"] = "가져온 뒤, 로컬 AI가 본문의 주장을 짧은 노트로 나눠 남깁니다. 원본 자료는 바꾸지 않습니다. 서로 다른 주장은 나란히 둡니다. AI가 실행 중이 아니면 남기지 않습니다. 가져오기가 조금 느려집니다.",
         ["Settings.Rag.SaveStructurerCache"] = "AI 구조화 캐시 저장",
         ["Settings.Rag.PdfLayoutReader"] = "PDF 레이아웃 분석 사용",
         ["Settings.Rag.PdfLayoutReader.Hint"] = "제목을 추정하고 반복되는 머리글을 제거합니다. 복잡한 표나 단은 여전히 불완전할 수 있습니다.",

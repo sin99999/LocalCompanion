@@ -265,6 +265,8 @@ public partial class SettingsPageViewModel
         UiRagSaveCache = _loc.Get("Settings.Rag.SaveStructurerCache");
         UiRagPdfLayoutReader = _loc.Get("Settings.Rag.PdfLayoutReader");
         UiRagPdfLayoutReaderHint = _loc.Get("Settings.Rag.PdfLayoutReader.Hint");
+        UiRagCompiledNotes = _loc.Get("Settings.Rag.CompiledNotes");
+        UiRagCompiledNotesHint = _loc.Get("Settings.Rag.CompiledNotes.Hint");
         UiRagIngestUrl = _loc.Get("Settings.Rag.IngestUrl");
         UiRagIngestUrlButton = _loc.Get("Settings.Rag.IngestUrlButton");
         OnPropertyChanged(nameof(UiRagHtmlMarkdown));
@@ -274,6 +276,8 @@ public partial class SettingsPageViewModel
         OnPropertyChanged(nameof(UiRagSaveCache));
         OnPropertyChanged(nameof(UiRagPdfLayoutReader));
         OnPropertyChanged(nameof(UiRagPdfLayoutReaderHint));
+        OnPropertyChanged(nameof(UiRagCompiledNotes));
+        OnPropertyChanged(nameof(UiRagCompiledNotesHint));
         OnPropertyChanged(nameof(UiRagIngestUrl));
         OnPropertyChanged(nameof(UiRagIngestUrlButton));
         ApplyRagGraphLocalizedUi();

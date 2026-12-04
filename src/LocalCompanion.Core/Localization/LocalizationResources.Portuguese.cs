@@ -304,6 +304,8 @@ internal static partial class LocalizationResources
         ["Settings.Rag.HtmlMarkdown.Hint"] = "Adiciona cabeçalhos # ao importar páginas da web e arquivos HTML para melhorar a qualidade do RAG.",
         ["Settings.Rag.LlmStructurer"] = "Estruturar com a IA local ao importar",
         ["Settings.Rag.LlmStructurer.Hint"] = "Usa o LLM local para reorganizar PDF e fontes semelhantes em texto tipo Markdown antes de indexar no RAG. É lento e pode atrasar o chat durante a importação.",
+        ["Settings.Rag.CompiledNotes"] = "Guardar notas de conhecimento à parte",
+        ["Settings.Rag.CompiledNotes.Hint"] = "Depois da importação, a IA local guarda as afirmações do texto em notas curtas. Não reescreve os documentos originais e mantém afirmações em conflito lado a lado. Se a IA não estiver em execução, não guarda nada. A importação demora um pouco mais.",
         ["Settings.Rag.SaveStructurerCache"] = "Salvar cache de estruturação da IA",
         ["Settings.Rag.PdfLayoutReader"] = "Usar análise de layout de PDF",
         ["Settings.Rag.PdfLayoutReader.Hint"] = "Estima cabeçalhos e remove cabeçalhos repetidos. Tabelas ou colunas complexas ainda podem ficar imperfeitas.",

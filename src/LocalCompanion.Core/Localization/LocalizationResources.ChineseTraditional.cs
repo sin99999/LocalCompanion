@@ -304,6 +304,8 @@ internal static partial class LocalizationResources
         ["Settings.Rag.HtmlMarkdown.Hint"] = "匯入網頁與 HTML 檔案時加入 # 標題，以提高 RAG 品質。",
         ["Settings.Rag.LlmStructurer"] = "匯入時用本機 AI 結構化",
         ["Settings.Rag.LlmStructurer.Hint"] = "使用本機 LLM 將 PDF 等整理為類似 Markdown 的文字後再編入 RAG。速度較慢，匯入期間聊天可能會變慢。",
+        ["Settings.Rag.CompiledNotes"] = "另外留下知識筆記",
+        ["Settings.Rag.CompiledNotes.Hint"] = "匯入之後，本機 AI 把正文裡的說法分成短筆記留下。它不改寫原來的資料。互相矛盾的說法並排放著。AI 沒在執行時不會留下。匯入會稍慢一點。",
         ["Settings.Rag.SaveStructurerCache"] = "儲存 AI 結構化快取",
         ["Settings.Rag.PdfLayoutReader"] = "使用 PDF 版面分析",
         ["Settings.Rag.PdfLayoutReader.Hint"] = "會推估標題並去除重複頁首。複雜表格或分欄仍可能不完美。",

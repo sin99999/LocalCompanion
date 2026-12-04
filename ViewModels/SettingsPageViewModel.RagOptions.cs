@@ -22,6 +22,9 @@ public partial class SettingsPageViewModel
     public partial bool RagUsePdfLayoutReader { get; set; }
 
     [ObservableProperty]
+    public partial bool RagUseCompiledNotes { get; set; } = true;
+
+    [ObservableProperty]
     public partial string RagIngestReportText { get; set; } = "";
 
     [ObservableProperty]
@@ -41,6 +44,8 @@ public partial class SettingsPageViewModel
     public string UiRagSaveCache { get; private set; } = "";
     public string UiRagPdfLayoutReader { get; private set; } = "";
     public string UiRagPdfLayoutReaderHint { get; private set; } = "";
+    public string UiRagCompiledNotes { get; private set; } = "";
+    public string UiRagCompiledNotesHint { get; private set; } = "";
     public string UiRagIngestUrl { get; private set; } = "";
     public string UiRagIngestUrlButton { get; private set; } = "";
 
@@ -48,6 +53,7 @@ public partial class SettingsPageViewModel
     partial void OnRagUseLlmStructurerChanged(bool value) => SaveRagIngestOptions();
     partial void OnRagSaveStructurerCacheChanged(bool value) => SaveRagIngestOptions();
     partial void OnRagUsePdfLayoutReaderChanged(bool value) => SaveRagIngestOptions();
+    partial void OnRagUseCompiledNotesChanged(bool value) => SaveRagIngestOptions();
 
     private void LoadRagIngestOptions()
     {
@@ -57,6 +63,7 @@ public partial class SettingsPageViewModel
         RagUseLlmStructurer = s.RagUseLlmStructurer;
         RagSaveStructurerCache = s.RagSaveStructurerCache;
         RagUsePdfLayoutReader = s.RagUsePdfLayoutReader;
+        RagUseCompiledNotes = s.RagUseCompiledNotes;
         _suppressRagOptionSave = false;
     }
 
@@ -69,6 +76,7 @@ public partial class SettingsPageViewModel
         dto.RagUseLlmStructurer = RagUseLlmStructurer;
         dto.RagSaveStructurerCache = RagSaveStructurerCache;
         dto.RagUsePdfLayoutReader = RagUsePdfLayoutReader;
+        dto.RagUseCompiledNotes = RagUseCompiledNotes;
         _appearance.Save(dto);
     }
 

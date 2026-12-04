@@ -304,6 +304,8 @@ internal static partial class LocalizationResources
         ["Settings.Rag.HtmlMarkdown.Hint"] = "Fügt beim Import von Webseiten und HTML-Dateien Überschriften mit # hinzu, um die RAG-Qualität zu verbessern.",
         ["Settings.Rag.LlmStructurer"] = "Beim Import mit der lokalen KI strukturieren",
         ["Settings.Rag.LlmStructurer.Hint"] = "Verwendet das lokale LLM, um PDF-Dateien und ähnliche Quellen vor der RAG-Indexierung in Markdown-ähnlichen Text umzuwandeln. Das ist langsam und kann den Chat während des Imports verzögern.",
+        ["Settings.Rag.CompiledNotes"] = "Wissensnotizen getrennt aufbewahren",
+        ["Settings.Rag.CompiledNotes.Hint"] = "Nach dem Import legt die lokale KI Behauptungen aus dem Text als kurze Notizen ab. Sie schreibt die Originaldokumente nicht um und lässt widersprüchliche Behauptungen nebeneinander stehen. Läuft die KI nicht, wird nichts abgelegt. Der Import dauert etwas länger.",
         ["Settings.Rag.SaveStructurerCache"] = "KI-Strukturierungs-Cache speichern",
         ["Settings.Rag.PdfLayoutReader"] = "PDF-Layoutanalyse verwenden",
         ["Settings.Rag.PdfLayoutReader.Hint"] = "Schätzt Überschriften und entfernt wiederholte Kopfzeilen. Komplexe Tabellen oder Spalten können weiterhin unvollkommen sein.",

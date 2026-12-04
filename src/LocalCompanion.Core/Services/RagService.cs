@@ -23,6 +23,7 @@ public sealed class RagService
     private readonly RagGraphLane _graphLane;
     private readonly RagGraphSearch _graphSearch;
     private readonly RagSearchQuestionWriter _questions;
+    private readonly RagCompiledNoteWriter _compiledNotes;
     private readonly SemaphoreSlim _ingestLock = new(1, 1);
 
     private const int MaxLegacySearchChunks = 3000;
@@ -46,6 +47,7 @@ public sealed class RagService
         _graphLane = new RagGraphLane(db.Graph, words);
         _graphSearch = new RagGraphSearch(db.Graph, db.Fts, graphLlm ?? new LlamaGraphLlmAdapter(llama));
         _questions = new RagSearchQuestionWriter(_llama);
+        _compiledNotes = new RagCompiledNoteWriter(_llama);
     }
 
     /// <summary>概念グラフが未構築・旧版なら作り直す（LLM・埋め込み不要。起動後に裏で呼ぶ）。</summary>
@@ -158,6 +160,7 @@ public sealed class RagService
         if (prepared.Count == 0)
             return (0, embedSkipped, stats with { EmbedSkipped = embedSkipped });
 
+        (int Count, int EmbedSkipped, RagIngestStats Stats)? filed = null;
         await _ingestLock.WaitAsync(ct);
         try
         {
@@ -244,7 +247,7 @@ public sealed class RagService
 
                 await tx.CommitAsync(ct);
                 TryIndexGraphForSource(conn, source);
-                return (count, embedSkipped, stats with { EmbedSkipped = embedSkipped, TotalChunks = count });
+                filed = (count, embedSkipped, stats with { EmbedSkipped = embedSkipped, TotalChunks = count });
             }
             catch
             {
@@ -255,6 +258,67 @@ public sealed class RagService
         finally
         {
             _ingestLock.Release();
+        }
+
+        if (filed is not { } done)
+            return (0, embedSkipped, stats with { EmbedSkipped = embedSkipped });
+
+        try
+        {
+            await TryFileCompiledNotesAsync(source, text, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            /* ノートが作れなくても、取り込み済みの断片は残す */
+        }
+
+        return done;
+    }
+
+    private async Task TryFileCompiledNotesAsync(string source, string text, CancellationToken ct)
+    {
+        if (!LoadIngestOptions().UseCompiledNotes)
+            return;
+        if (!await _llama.PingAsync(ct))
+            return;
+
+        List<RagCompiledNote> existing;
+        using (var conn = _db.Open())
+        {
+            conn.Open();
+            existing = RagCompiledNoteStore.Load(conn);
+        }
+
+        var proposals = await _compiledNotes.TryProposeAsync(text, existing, ct);
+        var added = RagCompiledNoteBook.Accept(existing, source, proposals);
+        if (added.Count == 0)
+            return;
+
+        using var write = _db.Open();
+        write.Open();
+        using var tx = write.BeginTransaction();
+        foreach (var note in added)
+            RagCompiledNoteStore.Insert(write, note, tx);
+        tx.Commit();
+    }
+
+    internal IReadOnlyList<RagCompiledNote> FindCompiledNotes(string query)
+    {
+        try
+        {
+            using var conn = _db.Open();
+            conn.Open();
+            var existing = RagCompiledNoteStore.Load(conn);
+            var live = existing.Where(note => RagCompiledNoteStore.SourceStillUsed(conn, note.Source)).ToList();
+            return RagCompiledNoteBook.Match(live, query);
+        }
+        catch
+        {
+            return [];
         }
     }
 
@@ -1115,7 +1179,8 @@ public sealed class RagService
             s.RagUseHtmlMarkdown,
             s.RagUseLlmStructurer,
             s.RagSaveStructurerCache,
-            s.RagUsePdfLayoutReader);
+            s.RagUsePdfLayoutReader,
+            s.RagUseCompiledNotes);
     }
 
     private void EnsureReaderConfigured()

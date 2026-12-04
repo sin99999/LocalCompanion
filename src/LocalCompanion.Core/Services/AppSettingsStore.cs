@@ -88,6 +88,7 @@ public sealed class AppSettingsStore
             RagUseLlmStructurer = dto.RagUseLlmStructurer,
             RagSaveStructurerCache = dto.RagSaveStructurerCache,
             RagUsePdfLayoutReader = dto.RagUsePdfLayoutReader,
+            RagUseCompiledNotes = dto.RagUseCompiledNotes,
             MemoryEnabled = dto.MemoryEnabled,
             MemoryAutoExtractOnClose = dto.MemoryAutoExtractOnClose,
             HistoryDigestEnabled = dto.HistoryDigestEnabled,
