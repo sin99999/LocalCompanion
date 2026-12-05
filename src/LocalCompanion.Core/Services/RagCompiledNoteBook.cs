@@ -31,10 +31,7 @@ internal static class RagCompiledNoteBook
             if (TitleRejected(title) || claim.Length is 0 or > MaxClaimChars)
                 continue;
 
-            if (known.Any(note =>
-                    note.Source == source
-                    && note.Title == title
-                    && note.Claim == claim))
+            if (known.Any(note => note.Source == source && note.Title == title))
                 continue;
 
             long? conflict = null;

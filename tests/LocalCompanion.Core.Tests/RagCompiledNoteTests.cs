@@ -24,6 +24,18 @@ public sealed class RagCompiledNoteTests
     }
 
     [Fact]
+    public void Accept_SkipsASecondWordingOfTheSameTitleOnTheSameSource()
+    {
+        var added = RagCompiledNoteBook.Accept(
+            [House],
+            "a.txt",
+            [new RagCompiledProposal("午後十時の所在", "港にいた", null)]);
+
+        Assert.Empty(added);
+        Assert.Equal("屋敷にいた", House.Claim);
+    }
+
+    [Fact]
     public void Accept_SkipsTheSameClaimAndAPreambleTitle()
     {
         var same = RagCompiledNoteBook.Accept(
