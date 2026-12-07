@@ -272,6 +272,12 @@ p.chat-heading {
 p.chat-heading.lv1 { font-size: 1.22em; }
 p.chat-heading.lv2 { font-size: 1.1em; }
 p.chat-heading.lv3 { font-size: 1.02em; }
+hr.chat-rule {
+  border: 0;
+  border-top: 1px solid var(--chat-line);
+  margin: 0.8em 0;
+  height: 0;
+}
 </style>
 <script>
 function lcApplyHostChrome() {
@@ -541,6 +547,7 @@ document.getElementById('log').addEventListener('click', function (ev) {
 
     private static bool IsClosedTail(ChatDisplayBlock block) =>
         block.Kind == ChatDisplayBlockKind.Code
+        || block.Kind == ChatDisplayBlockKind.Rule
         || (block.Kind == ChatDisplayBlockKind.Table && block.TableRows.Count >= 1);
 
     private static int HeadingVisualLevel(int level)
@@ -589,6 +596,8 @@ document.getElementById('log').addEventListener('click', function (ev) {
                 return block.CodeText;
             case ChatDisplayBlockKind.Heading:
                 return block.HeadingText;
+            case ChatDisplayBlockKind.Rule:
+                return string.Empty;
             default:
                 return string.Join('\n', block.ParagraphLines);
         }
@@ -598,6 +607,9 @@ document.getElementById('log').addEventListener('click', function (ev) {
     {
         switch (block.Kind)
         {
+            case ChatDisplayBlockKind.Rule:
+                sb.Append("<hr class=\"chat-rule\">");
+                break;
             case ChatDisplayBlockKind.Heading:
                 sb.Append("<p class=\"chat-heading lv")
                     .Append(HeadingVisualLevel(block.HeadingLevel))

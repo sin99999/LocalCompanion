@@ -15,6 +15,8 @@ public static partial class ChatMarkdownLayoutNormalizer
             return string.Empty;
 
         var t = text.Replace("\r\n", "\n").Replace('\r', '\n');
+        t = BreakTagRegex().Replace(t, "\n");
+        t = LatexArrowRegex().Replace(t, "→");
 
         // テーブル行の結合: | ... | | ... |
         t = MergedTableRowRegex().Replace(t, "|\n|");
@@ -28,7 +30,8 @@ public static partial class ChatMarkdownLayoutNormalizer
         // 見出し #〜######（#include のような英字直後は見出しにしない）
         t = MarkdownHeadingRegex().Replace(t, "\n${heading}");
 
-        // ***ラベル は箇条書き＋太字。行の途中に埋まったものも行を分ける
+        // 行だけの *** は区切り。題の付いた ***ラベル だけ箇条書き＋太字にする
+        t = PromoteAsteriskRules(t);
         t = LeadingTripleStarRegex().Replace(t, "* **");
         t = JammedTripleStarRegex().Replace(t, "\n* **");
 
@@ -83,8 +86,28 @@ public static partial class ChatMarkdownLayoutNormalizer
         return pairs % 2 == 1;
     }
 
-    internal static bool IsHorizontalRuleLine(string line) =>
-        HorizontalRuleOnlyRegex().IsMatch(line.Trim());
+    internal static bool IsHorizontalRuleLine(string line)
+    {
+        var trimmed = line.Trim();
+        return HorizontalRuleOnlyRegex().IsMatch(trimmed)
+            || HashRuleOnlyRegex().IsMatch(trimmed);
+    }
+
+    private static string PromoteAsteriskRules(string text)
+    {
+        var lines = text.Split('\n');
+        var changed = false;
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (!AsteriskRuleRegex().IsMatch(lines[i].Trim()))
+                continue;
+
+            lines[i] = "---";
+            changed = true;
+        }
+
+        return changed ? string.Join('\n', lines) : text;
+    }
 
     internal static bool LooksLikeMarkdownTable(string? text)
     {
@@ -267,6 +290,18 @@ public static partial class ChatMarkdownLayoutNormalizer
 
     [GeneratedRegex(@"^-{3,}$")]
     private static partial Regex HorizontalRuleOnlyRegex();
+
+    [GeneratedRegex(@"^#{1,6}$")]
+    private static partial Regex HashRuleOnlyRegex();
+
+    [GeneratedRegex(@"^\*{3,}$")]
+    private static partial Regex AsteriskRuleRegex();
+
+    [GeneratedRegex(@"(?i)<br\s*/?>")]
+    private static partial Regex BreakTagRegex();
+
+    [GeneratedRegex(@"\$\\(?:rightarrow|to)\$")]
+    private static partial Regex LatexArrowRegex();
 
     [GeneratedRegex(@"\n{3,}")]
     private static partial Regex ExcessiveNewlinesRegex();

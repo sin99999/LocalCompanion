@@ -55,6 +55,14 @@ public sealed class ChatInlineMarkupHtmlTests
     }
 
     [Fact]
+    public void Format_UnclosedBold_BoldsTheRestWithoutMarks()
+    {
+        var html = ChatInlineMarkupHtml.Format("hello **world");
+        Assert.Contains("<strong>world</strong>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("**", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Format_Italic_WrapsEm()
     {
         var html = ChatInlineMarkupHtml.Format("これは *大事* だよ");

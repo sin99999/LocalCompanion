@@ -7,6 +7,7 @@ public enum ChatDisplayBlockKind
     Table,
     Code,
     Heading,
+    Rule,
 }
 
 public sealed class ChatDisplayBlock

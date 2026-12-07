@@ -78,7 +78,7 @@ public static partial class ChatInlineMarkupHtml
         foreach (Match match in BoldRegex().Matches(text))
         {
             if (match.Index > index)
-                sb.Append(FormatItalic(text[index..match.Index]));
+                sb.Append(FormatOpenBold(text[index..match.Index]));
 
             sb.Append("<strong>")
                 .Append(FormatItalic(match.Groups[1].Value))
@@ -87,8 +87,26 @@ public static partial class ChatInlineMarkupHtml
         }
 
         if (index < text.Length)
-            sb.Append(FormatItalic(text[index..]));
+            sb.Append(FormatOpenBold(text[index..]));
 
+        return sb.ToString();
+    }
+
+    private static string FormatOpenBold(string text)
+    {
+        var at = text.IndexOf("**", StringComparison.Ordinal);
+        if (at < 0)
+            return FormatItalic(text);
+
+        var sb = new StringBuilder();
+        sb.Append(FormatItalic(text[..at]));
+        var rest = text[(at + 2)..];
+        if (rest.Trim().Length == 0)
+            return sb.ToString();
+
+        sb.Append("<strong>")
+            .Append(FormatOpenBold(rest))
+            .Append("</strong>");
         return sb.ToString();
     }
 

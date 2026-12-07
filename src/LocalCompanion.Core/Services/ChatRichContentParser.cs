@@ -78,7 +78,7 @@ public static partial class ChatRichContentParser
         var lines = normalized
             .Split('\n')
             .Select(l => l.Trim())
-            .Where(l => l.Length > 0 && !ChatMarkdownLayoutNormalizer.IsHorizontalRuleLine(l))
+            .Where(l => l.Length > 0)
             .ToList();
 
         lines = PromoteVerticalTableHeaders(lines);
@@ -302,6 +302,13 @@ public static partial class ChatRichContentParser
         var index = 0;
         while (index < lines.Count)
         {
+            if (ChatMarkdownLayoutNormalizer.IsHorizontalRuleLine(lines[index]))
+            {
+                yield return new ChatDisplayBlock { Kind = ChatDisplayBlockKind.Rule };
+                index++;
+                continue;
+            }
+
             if (ChatMarkdownLayoutNormalizer.IsTableNoiseLine(lines[index]))
             {
                 index++;
@@ -375,7 +382,8 @@ public static partial class ChatRichContentParser
                        && !IsVerticalPipeBlockLine(lines[index])
                        && !IsTableLine(lines[index])
                        && !IsListLine(lines[index])
-                       && !ChatMarkdownLayoutNormalizer.TryReadHeading(lines[index], out _, out _))
+                       && !ChatMarkdownLayoutNormalizer.TryReadHeading(lines[index], out _, out _)
+                       && !ChatMarkdownLayoutNormalizer.IsHorizontalRuleLine(lines[index]))
                 {
                     group.Add(lines[index]);
                     index++;
@@ -516,6 +524,8 @@ public static partial class ChatRichContentParser
     private static bool CanContinueBold(string line)
     {
         if (ChatMarkdownLayoutNormalizer.TryReadHeading(line, out _, out _))
+            return false;
+        if (ChatMarkdownLayoutNormalizer.IsHorizontalRuleLine(line))
             return false;
         if (IsListLine(line) || IsTableLine(line) || IsVerticalPipeBlockLine(line))
             return false;

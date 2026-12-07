@@ -281,6 +281,34 @@ public sealed class ChatRichContentParserTests
     }
 
     [Fact]
+    public void ParseBlocks_LoneHashAndStarRule_BecomeRules()
+    {
+        var blocks = ChatRichContentParser.ParseBlocks("前\n#\n***\n後", sentenceBreaks: false);
+
+        Assert.Equal(2, blocks.Count(block => block.Kind == ChatDisplayBlockKind.Rule));
+        var text = string.Join('\n', blocks.SelectMany(block => block.ParagraphLines));
+        Assert.DoesNotContain("#", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("*", text, StringComparison.Ordinal);
+        Assert.Contains("前", text, StringComparison.Ordinal);
+        Assert.Contains("後", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ParseBlocks_BreakTagAndArrow_BecomeBreakAndArrow()
+    {
+        var blocks = ChatRichContentParser.ParseBlocks(
+            "上<br>下 $\\rightarrow$ 先",
+            sentenceBreaks: false);
+
+        var text = string.Join('\n', blocks.SelectMany(block => block.ParagraphLines));
+        Assert.Contains("上", text, StringComparison.Ordinal);
+        Assert.Contains("下", text, StringComparison.Ordinal);
+        Assert.Contains("→", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("<br>", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("$", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ParseBlocks_JammedStarBeforeBold_BecomesListItem()
     {
         var blocks = ChatRichContentParser.ParseBlocks(

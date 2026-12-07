@@ -330,6 +330,17 @@ public sealed class ChatConversationHtmlBuilderTests
         Assert.DoesNotContain("**課題:**", html, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void BuildArticleHtml_Completed_RendersRuleAndOpenBold()
+    {
+        var html = ChatConversationHtmlBuilder.BuildArticleHtml(
+            new ChatConversationHtmlBuilder.Line("Assistant", null, "前\n#\nhello **world", true));
+
+        Assert.Contains("<hr class=\"chat-rule\">", html, StringComparison.Ordinal);
+        Assert.Contains("<strong>world</strong>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("**", html, StringComparison.Ordinal);
+    }
+
     private static int CountTag(string html, string tag)
     {
         var n = 0;
