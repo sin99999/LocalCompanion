@@ -83,6 +83,7 @@ public static partial class ChatRichContentParser
 
         lines = PromoteVerticalTableHeaders(lines);
         lines = ConvertVerticalPipeCellBlocks(lines);
+        lines = JoinSplitBold(lines);
 
         if (lines.Count == 0)
             return Array.Empty<ChatDisplayBlock>();
@@ -307,6 +308,18 @@ public static partial class ChatRichContentParser
                 continue;
             }
 
+            if (ChatMarkdownLayoutNormalizer.TryReadHeading(lines[index], out var level, out var title))
+            {
+                yield return new ChatDisplayBlock
+                {
+                    Kind = ChatDisplayBlockKind.Heading,
+                    HeadingLevel = level,
+                    HeadingText = title,
+                };
+                index++;
+                continue;
+            }
+
             if (IsVerticalPipeBlockLine(lines[index]))
             {
                 var group = new List<string>();
@@ -361,11 +374,10 @@ public static partial class ChatRichContentParser
                        && !ChatMarkdownLayoutNormalizer.IsTableNoiseLine(lines[index])
                        && !IsVerticalPipeBlockLine(lines[index])
                        && !IsTableLine(lines[index])
-                       && !IsListLine(lines[index]))
+                       && !IsListLine(lines[index])
+                       && !ChatMarkdownLayoutNormalizer.TryReadHeading(lines[index], out _, out _))
                 {
-                    var cleaned = ChatMarkdownLayoutNormalizer.StripHeadingPrefix(lines[index]);
-                    if (cleaned.Length > 0)
-                        group.Add(cleaned);
+                    group.Add(lines[index]);
                     index++;
                 }
 
@@ -474,6 +486,40 @@ public static partial class ChatRichContentParser
             TableHeader = header,
             TableRows = body,
         };
+    }
+
+    private static List<string> JoinSplitBold(List<string> lines)
+    {
+        var result = new List<string>(lines.Count);
+        var index = 0;
+        while (index < lines.Count)
+        {
+            var line = lines[index];
+            var joins = 0;
+            while (ChatMarkdownLayoutNormalizer.HasUnclosedBold(line)
+                   && index + 1 < lines.Count
+                   && joins < 3
+                   && CanContinueBold(lines[index + 1]))
+            {
+                index++;
+                line = line + " " + lines[index];
+                joins++;
+            }
+
+            result.Add(line);
+            index++;
+        }
+
+        return result;
+    }
+
+    private static bool CanContinueBold(string line)
+    {
+        if (ChatMarkdownLayoutNormalizer.TryReadHeading(line, out _, out _))
+            return false;
+        if (IsListLine(line) || IsTableLine(line) || IsVerticalPipeBlockLine(line))
+            return false;
+        return true;
     }
 
     private static bool IsListLine(string line) => ListLineRegex().IsMatch(line);

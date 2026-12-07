@@ -261,6 +261,17 @@ code {
   padding: 0.1em 0.35em;
 }
 strong { font-weight: 700; }
+em { font-style: italic; }
+p.chat-heading {
+  font-weight: 700;
+  margin: 0.85em 0 0.25em;
+  padding-left: 0.45em;
+  border-left: 3px solid var(--chat-link);
+  line-height: 1.35;
+}
+p.chat-heading.lv1 { font-size: 1.22em; }
+p.chat-heading.lv2 { font-size: 1.1em; }
+p.chat-heading.lv3 { font-size: 1.02em; }
 </style>
 <script>
 function lcApplyHostChrome() {
@@ -532,6 +543,15 @@ document.getElementById('log').addEventListener('click', function (ev) {
         block.Kind == ChatDisplayBlockKind.Code
         || (block.Kind == ChatDisplayBlockKind.Table && block.TableRows.Count >= 1);
 
+    private static int HeadingVisualLevel(int level)
+    {
+        if (level <= 1)
+            return 1;
+        if (level == 2)
+            return 2;
+        return 3;
+    }
+
     private static int OrderedListStart(ChatDisplayBlock block) =>
         block.ListStartNumber > 0 ? block.ListStartNumber : 1;
 
@@ -567,6 +587,8 @@ document.getElementById('log').addEventListener('click', function (ev) {
                 return string.Join('\n', lines);
             case ChatDisplayBlockKind.Code:
                 return block.CodeText;
+            case ChatDisplayBlockKind.Heading:
+                return block.HeadingText;
             default:
                 return string.Join('\n', block.ParagraphLines);
         }
@@ -576,6 +598,13 @@ document.getElementById('log').addEventListener('click', function (ev) {
     {
         switch (block.Kind)
         {
+            case ChatDisplayBlockKind.Heading:
+                sb.Append("<p class=\"chat-heading lv")
+                    .Append(HeadingVisualLevel(block.HeadingLevel))
+                    .Append("\">")
+                    .Append(ChatInlineMarkupHtml.Format(block.HeadingText))
+                    .Append("</p>");
+                break;
             case ChatDisplayBlockKind.Paragraph:
                 foreach (var paragraphLine in block.ParagraphLines)
                 {

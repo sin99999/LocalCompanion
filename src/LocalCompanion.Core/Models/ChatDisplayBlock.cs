@@ -6,6 +6,7 @@ public enum ChatDisplayBlockKind
     List,
     Table,
     Code,
+    Heading,
 }
 
 public sealed class ChatDisplayBlock
@@ -28,4 +29,10 @@ public sealed class ChatDisplayBlock
 
     /// <summary>フェンス付きコードブロック（表示専用・原文は変更しない）。</summary>
     public string CodeText { get; init; } = string.Empty;
+
+    /// <summary>Markdown 見出しの段。1 が一番大きい。</summary>
+    public int HeadingLevel { get; init; }
+
+    /// <summary># を外した見出し本文（表示専用）。</summary>
+    public string HeadingText { get; init; } = string.Empty;
 }

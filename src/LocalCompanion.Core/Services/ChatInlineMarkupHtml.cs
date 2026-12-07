@@ -78,11 +78,32 @@ public static partial class ChatInlineMarkupHtml
         foreach (Match match in BoldRegex().Matches(text))
         {
             if (match.Index > index)
-                sb.Append(ChatConversationHtmlBuilder.LinkifyEscaped(text[index..match.Index]));
+                sb.Append(FormatItalic(text[index..match.Index]));
 
             sb.Append("<strong>")
-                .Append(ChatConversationHtmlBuilder.LinkifyEscaped(match.Groups[1].Value))
+                .Append(FormatItalic(match.Groups[1].Value))
                 .Append("</strong>");
+            index = match.Index + match.Length;
+        }
+
+        if (index < text.Length)
+            sb.Append(FormatItalic(text[index..]));
+
+        return sb.ToString();
+    }
+
+    private static string FormatItalic(string text)
+    {
+        var sb = new StringBuilder();
+        var index = 0;
+        foreach (Match match in ItalicRegex().Matches(text))
+        {
+            if (match.Index > index)
+                sb.Append(ChatConversationHtmlBuilder.LinkifyEscaped(text[index..match.Index]));
+
+            sb.Append("<em>")
+                .Append(ChatConversationHtmlBuilder.LinkifyEscaped(match.Groups[1].Value))
+                .Append("</em>");
             index = match.Index + match.Length;
         }
 
@@ -102,4 +123,7 @@ public static partial class ChatInlineMarkupHtml
 
     [GeneratedRegex(@"\*\*([^*\n]+)\*\*")]
     private static partial Regex BoldRegex();
+
+    [GeneratedRegex(@"(?<!\*)\*(?!\s)([^*\n]{1,80}?)(?<!\s)\*(?!\*)")]
+    private static partial Regex ItalicRegex();
 }

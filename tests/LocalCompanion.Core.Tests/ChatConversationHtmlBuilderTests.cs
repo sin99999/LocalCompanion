@@ -313,6 +313,23 @@ public sealed class ChatConversationHtmlBuilderTests
         Assert.Contains("<code>x</code>", html, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void BuildArticleHtml_Completed_RendersHeadingAndBoldLabel()
+    {
+        var html = ChatConversationHtmlBuilder.BuildArticleHtml(
+            new ChatConversationHtmlBuilder.Line(
+                "Assistant",
+                null,
+                "提案するよ！🚀###📋 【今後】\n* **課題:** 時折",
+                true));
+
+        Assert.Contains("class=\"chat-heading lv3\"", html, StringComparison.Ordinal);
+        Assert.Contains("【今後】", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("###", html, StringComparison.Ordinal);
+        Assert.Contains("<strong>課題:</strong>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("**課題:**", html, StringComparison.Ordinal);
+    }
+
     private static int CountTag(string html, string tag)
     {
         var n = 0;

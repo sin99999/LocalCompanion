@@ -55,6 +55,21 @@ public sealed class ChatInlineMarkupHtmlTests
     }
 
     [Fact]
+    public void Format_Italic_WrapsEm()
+    {
+        var html = ChatInlineMarkupHtml.Format("これは *大事* だよ");
+        Assert.Contains("<em>大事</em>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("*大事*", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Format_SpacedStar_IsNotItalic()
+    {
+        var html = ChatInlineMarkupHtml.Format("2 * 3 * 4");
+        Assert.DoesNotContain("<em>", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Format_BareHttpUrl_StillLinks()
     {
         var html = ChatInlineMarkupHtml.Format("see https://example.com/a ok");

@@ -25,11 +25,16 @@ public static partial class ChatMarkdownLayoutNormalizer
         // 単独の ---（表の |---| は触らない）
         t = BreakJammedHorizontalRules(t);
 
-        // 見出し #〜######
+        // 見出し #〜######（#include のような英字直後は見出しにしない）
         t = MarkdownHeadingRegex().Replace(t, "\n${heading}");
+
+        // ***ラベル は箇条書き＋太字。行の途中に埋まったものも行を分ける
+        t = LeadingTripleStarRegex().Replace(t, "* **");
+        t = JammedTripleStarRegex().Replace(t, "\n* **");
 
         // *箇条書き（**太字**は除外）— マッチは * のみ
         t = InlineBulletRegex().Replace(t, "\n* ");
+        t = JammedBulletRegex().Replace(t, "\n*");
 
         // 行頭以外の | で始まる表行
         t = InlineTableRowRegex().Replace(t, "\n$0");
@@ -47,12 +52,35 @@ public static partial class ChatMarkdownLayoutNormalizer
         return t.Trim();
     }
 
-    internal static string StripHeadingPrefix(string line)
+    internal static string StripHeadingPrefix(string line) =>
+        TryReadHeading(line, out _, out var title) ? title : line.Trim();
+
+    internal static bool TryReadHeading(string line, out int level, out string title)
     {
-        var trimmed = line.Trim();
-        return HeadingPrefixRegex().IsMatch(trimmed)
-            ? HeadingPrefixRegex().Replace(trimmed, string.Empty).Trim()
-            : trimmed;
+        level = 0;
+        title = string.Empty;
+        var match = HeadingLineRegex().Match(line.Trim());
+        if (!match.Success)
+            return false;
+
+        level = match.Groups[1].Value.Length;
+        title = match.Groups[2].Value.Trim();
+        return title.Length > 0;
+    }
+
+    internal static bool HasUnclosedBold(string line)
+    {
+        var pairs = 0;
+        for (var i = 0; i < line.Length - 1; i++)
+        {
+            if (line[i] != '*' || line[i + 1] != '*')
+                continue;
+
+            pairs++;
+            i++;
+        }
+
+        return pairs % 2 == 1;
     }
 
     internal static bool IsHorizontalRuleLine(string line) =>
@@ -213,8 +241,20 @@ public static partial class ChatMarkdownLayoutNormalizer
     [GeneratedRegex(@"(?<!\n)---+(?!#)")]
     private static partial Regex HorizontalRuleRegex();
 
-    [GeneratedRegex(@"(?<!\n)(?<heading>#{1,6})(?=\s+\S)")]
+    [GeneratedRegex(@"(?<!\n)(?<heading>#{1,6})(?![A-Za-z])(?=\s*\S)")]
     private static partial Regex MarkdownHeadingRegex();
+
+    [GeneratedRegex(@"^(#{1,6})(?![A-Za-z])\s*(.+)$")]
+    private static partial Regex HeadingLineRegex();
+
+    [GeneratedRegex(@"(?m)^\*\*\*(?![*\s])")]
+    private static partial Regex LeadingTripleStarRegex();
+
+    [GeneratedRegex(@"(?<=[^\s*])\*\*\*(?![*\s])")]
+    private static partial Regex JammedTripleStarRegex();
+
+    [GeneratedRegex(@"(?<=[^\s*])\*(?!\*)(?=\s+\S)")]
+    private static partial Regex JammedBulletRegex();
 
     [GeneratedRegex(@"(?<!\*)\*(?!\*)(?=[^\s*\n【])")]
     private static partial Regex InlineBulletRegex();
@@ -224,9 +264,6 @@ public static partial class ChatMarkdownLayoutNormalizer
 
     [GeneratedRegex(@"(?<!\n)-\s+(?=\S)(?<![0-9])")]
     private static partial Regex InlineDashBulletRegex();
-
-    [GeneratedRegex(@"^#{1,6}\s*")]
-    private static partial Regex HeadingPrefixRegex();
 
     [GeneratedRegex(@"^-{3,}$")]
     private static partial Regex HorizontalRuleOnlyRegex();

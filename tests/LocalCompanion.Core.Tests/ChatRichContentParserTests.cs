@@ -220,14 +220,75 @@ public sealed class ChatRichContentParserTests
     }
 
     [Fact]
-    public void ParseBlocks_HeadingPrefix_IsStrippedToParagraph()
+    public void ParseBlocks_HeadingPrefix_IsHeadingNotHashMarks()
     {
         var blocks = ChatRichContentParser.ParseBlocks("# 見出し", sentenceBreaks: false);
 
+        var heading = Assert.Single(blocks);
+        Assert.Equal(ChatDisplayBlockKind.Heading, heading.Kind);
+        Assert.Equal(1, heading.HeadingLevel);
+        Assert.Equal("見出し", heading.HeadingText);
+        Assert.DoesNotContain('#', heading.HeadingText);
+    }
+
+    [Fact]
+    public void ParseBlocks_JammedHeadingWithoutSpace_IsHeading()
+    {
+        var blocks = ChatRichContentParser.ParseBlocks(
+            "提案するよ！🚀###📋 【今後の対話プロトコル案】",
+            sentenceBreaks: false);
+
+        Assert.Contains(blocks, block =>
+            block.Kind == ChatDisplayBlockKind.Heading
+            && block.HeadingLevel == 3
+            && block.HeadingText.Contains("今後の対話プロトコル案", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ParseBlocks_IncludeDirective_StaysParagraph()
+    {
+        var blocks = ChatRichContentParser.ParseBlocks("#include <stdio.h>", sentenceBreaks: false);
+
         var paragraph = Assert.Single(blocks);
         Assert.Equal(ChatDisplayBlockKind.Paragraph, paragraph.Kind);
-        Assert.DoesNotContain('#', string.Join('\n', paragraph.ParagraphLines));
-        Assert.Contains("見出し", paragraph.ParagraphLines);
+        Assert.Contains("#include <stdio.h>", paragraph.ParagraphLines);
+    }
+
+    [Fact]
+    public void ParseBlocks_BoldSplitAcrossLines_JoinsForDisplay()
+    {
+        var blocks = ChatRichContentParser.ParseBlocks(
+            "**「はい、\nアップします！」**✨",
+            sentenceBreaks: false);
+
+        var paragraph = Assert.Single(blocks);
+        Assert.Equal(ChatDisplayBlockKind.Paragraph, paragraph.Kind);
+        var text = string.Join('\n', paragraph.ParagraphLines);
+        Assert.Contains("**「はい、 アップします！」**", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ParseBlocks_NumberedBoldSplit_StaysOneListItem()
+    {
+        var blocks = ChatRichContentParser.ParseBlocks(
+            "1.**基本\nバランス型」で進行！**今の",
+            sentenceBreaks: false);
+
+        var list = Assert.Single(blocks);
+        Assert.Equal(ChatDisplayBlockKind.List, list.Kind);
+        Assert.True(list.ListOrdered);
+        Assert.Contains("**基本 バランス型」で進行！**", list.ListItems[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ParseBlocks_JammedStarBeforeBold_BecomesListItem()
+    {
+        var blocks = ChatRichContentParser.ParseBlocks(
+            "れているのだ！✅* **課題:** 時折",
+            sentenceBreaks: false);
+
+        var list = Assert.Single(blocks, block => block.Kind == ChatDisplayBlockKind.List);
+        Assert.Contains(list.ListItems, item => item.Contains("**課題:**", StringComparison.Ordinal));
     }
 
     [Fact]
