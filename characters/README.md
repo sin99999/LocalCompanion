@@ -20,7 +20,7 @@
 
 ## ファイル例
 
-`AI.json`（UTF-8）:
+`AI.json`（UTF-8）の例です。
 
 ```json
 {

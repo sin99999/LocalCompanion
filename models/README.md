@@ -1,4 +1,4 @@
-# models/ — GGUF モデル置き場
+# models フォルダの GGUF
 
 
 
@@ -10,7 +10,7 @@
 
 
 
-リポジトリ直後は **README のみ** です。`.gguf` は次のどちらかで用意します:
+リポジトリを取った直後は **README のみ** です。`.gguf` は、次のどちらかで用意します。
 
 
 
@@ -68,7 +68,7 @@
 
 
 
-`LocalCompanion.exe` があるフォルダで:
+`LocalCompanion.exe` があるフォルダで、次を実行します。
 
 
 
