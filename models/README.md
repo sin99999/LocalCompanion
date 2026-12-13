@@ -34,7 +34,7 @@
 
 2. **設定 → モデル選択** の状態が **OK** になるまで待ちます
 
-3. 別のモデルに替えるときは、`.gguf` をこのフォルダへ入れるか、**追加モデルフォルダ** を指定します。そのあと、**モデル** で **「モデルを適用（llama 再起動）」** を押します
+3. 別のモデルに替えるときは、`.gguf` をこのフォルダへ入れるか、**追加モデルフォルダ** を指定します。そのあと、**モデル選択** で **「モデルを適用（llama 再起動）」** を押します
 
 
 
@@ -54,13 +54,13 @@
 
 
 
-1. [Hugging Face の GGUF モデル](https://huggingface.co/models?library=gguf) などを開く
+1. [Hugging Face の GGUF モデル](https://huggingface.co/models?library=gguf) などを開きます
 
-2. **Files and versions** から `.gguf` を Download
+2. **Files and versions** から `.gguf` をダウンロードします
 
-3. この `models/` フォルダへ移動
+3. この `models/` フォルダへ移動します
 
-4. `LocalCompanion.exe` を再起動し、**モデル** で選択
+4. `LocalCompanion.exe` を再起動し、**モデル選択** で選びます
 
 
 
@@ -116,7 +116,7 @@ huggingface-cli download REPO_ID ファイル名.gguf --local-dir .\models
 
 
 
-**モデル** タブの **追加モデルフォルダ** で、別ディレクトリの GGUF を一覧にマージできます。
+**モデル選択** タブの **追加モデルフォルダ** で、別ディレクトリの GGUF を一覧にマージできます。
 
 
 
@@ -148,7 +148,7 @@ huggingface-cli download REPO_ID ファイル名.gguf --local-dir .\models
 
 - 本体と mmproj を **同じ `models/`** に置く
 
-- **モデル** で、mmproj を自動で選びます。初回は、アプリが不足分の取得を試みます
+- **モデル選択** で、mmproj を自動で選びます。初回は、アプリが不足分の取得を試みます
 
 - チャットの **画像を挿入** が使えれば、画像入力を使えます（mmproj が正しく設定されている場合）
 
@@ -200,7 +200,7 @@ models/
 
 | 画像が使えない | mmproj があるか、そのモデルが画像入力に対応しているかを確認してください |
 
-| モデル変更が反映されない | **モデル** で **モデルを適用（llama 再起動）** |
+| モデル変更が反映されない | **モデル選択** で **モデルを適用（llama 再起動）** を押します |
 
 | フォルダ移動 | `LocalCompanion.exe`・`models/`・`scripts/`・`characters/` を同じ階層で移動 |
 
