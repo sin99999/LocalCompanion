@@ -126,7 +126,7 @@ huggingface-cli download REPO_ID ファイル名.gguf --local-dir .\models
 
 - 複数ある場合、初回フォルダ指定時は **最小サイズのチャット用 GGUF** を自動選択
 
-- vision 用 mmproj が必要なときは **この `models/`（アプリ側）** に取得（ユーザーのフォルダには書き込みません）
+- vision 用 mmproj が必要なときは、アプリが **この `models/`（アプリ側）** へ取得します。ユーザーのフォルダには書き込みません。
 
 
 
