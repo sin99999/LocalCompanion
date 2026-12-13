@@ -104,7 +104,7 @@ huggingface-cli download REPO_ID ファイル名.gguf --local-dir .\models
 
 
 
-> **VRAM** … 6〜8 GB 級なら **7B Q4_K_M** から。メモリ不足のときは量子化を下げ、**設定 → モデル選択** でコンテキスト長を下げて **`LocalCompanion.exe` を再起動**してください。
+> **VRAM** … 6〜8 GB 級なら **7B Q4_K_M** から始めてください。メモリ不足のときは量子化を下げ、**設定 → モデル選択** でコンテキスト長を下げて **`LocalCompanion.exe` を再起動**してください。
 
 
 
@@ -146,7 +146,7 @@ huggingface-cli download REPO_ID ファイル名.gguf --local-dir .\models
 
 
 
-- 本体と mmproj を **同じ `models/`** に置く
+- 本体と mmproj を **同じ `models/`** に置きます
 
 - **モデル選択** で、mmproj を自動で選びます。初回は、アプリが不足分の取得を試みます
 
