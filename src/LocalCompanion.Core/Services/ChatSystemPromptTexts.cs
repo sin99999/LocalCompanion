@@ -246,6 +246,22 @@ internal static class ChatSystemPromptTexts
               Do not invent article numbers, penalties, or figures that are not in the materials. If unknown, say so.
               """.Trim();
 
+    internal static string FailedAttemptHeader(bool japanese) =>
+        japanese
+            ? """
+              【通らなかった確認】
+              下の確認は通っていない。通ったとは書かない。
+              """.Trim()
+            : """
+              [Checks that did not pass]
+              The checks below did not pass. Do not write that they passed.
+              """.Trim();
+
+    internal static string FailedAttemptLine(string request, string given, string checkLabel, bool japanese) =>
+        japanese
+            ? $"- 依頼: {request}\n  渡した材料: {given}\n  確認: {checkLabel}"
+            : $"- Request: {request}\n  Given: {given}\n  Check: {checkLabel}";
+
     internal static string RagEmptyHitsInstruction(bool japanese, bool searchFailed) =>
         searchFailed ? RagSearchFailedInstruction(japanese) : RagMissInstruction(japanese);
 

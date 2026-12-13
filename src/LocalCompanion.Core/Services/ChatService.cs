@@ -65,6 +65,7 @@ public sealed class ChatService
     private readonly DoorTurnSaveGate _doorTurnSave = new();
     private readonly ChatHistoryDigestStore _digestStore;
     private readonly ChatHistoryDigestWriter _digestWriter;
+    private readonly FailedAttemptStore _failedAttempts;
 
     public ChatService(
         LlamaServerClient llama,
@@ -90,6 +91,7 @@ public sealed class ChatService
         _opt = opt.Value;
         _digestStore = new ChatHistoryDigestStore(db);
         _digestWriter = new ChatHistoryDigestWriter(_digestStore, new LlamaChatHistoryDigestLlm(llama));
+        _failedAttempts = new FailedAttemptStore(db.DataDirectory);
     }
 
     /// <summary>保存済み会話セッション一覧（左ペイン用）。</summary>
@@ -657,7 +659,8 @@ public sealed class ChatService
             }
 
             if (ragResult is not null && ragMode != RagConversationMode.Skip)
-                ragSources = TryAppendRagHits(systemParts, ragResult, ragMode, japaneseReply);
+                ragSources = TryAppendRagHits(
+                    systemParts, ragResult, ragMode, japaneseReply, effectiveMessage, targetChar.SessionPresetKey);
         }
         else if (!req.UseRag)
         {
@@ -859,7 +862,8 @@ public sealed class ChatService
             }
             else if (ragResult is not null && ragMode != RagConversationMode.Skip)
             {
-                ragSources = TryAppendRagHits(systemParts, ragResult, ragMode, japaneseReply);
+                ragSources = TryAppendRagHits(
+                    systemParts, ragResult, ragMode, japaneseReply, effectiveMessage, targetChar.SessionPresetKey);
             }
         }
         else if (!req.UseRag)
@@ -1255,7 +1259,13 @@ public sealed class ChatService
             japaneseReply,
             userMessage,
             _opt.MaxReplyChars);
-        return (ChatPromptAssembler.BuildCoreParts(context), context);
+        var parts = ChatPromptAssembler.BuildCoreParts(context);
+        var priorFailures = FailedAttemptNotes.FormatForPrompt(
+            _failedAttempts.List(sessionPresetKey),
+            japaneseReply);
+        if (priorFailures is not null)
+            parts.Add(priorFailures);
+        return (parts, context);
     }
 
     private static string BuildUserContent(ChatRequestDto req, int maxAttachChars, string? messageOverride = null)
@@ -1600,7 +1610,9 @@ public sealed class ChatService
         List<string> systemParts,
         RagSearchResult ragResult,
         RagConversationMode conversationMode,
-        bool japanese)
+        bool japanese,
+        string asked,
+        string? scope)
     {
         var hits = ragResult.Hits;
         var plan = ragResult.Plan;
@@ -1609,8 +1621,12 @@ public sealed class ChatService
             var empty = RagAnswerPolicy.ChooseEmptyHitInstruction(conversationMode, ragResult.SearchFailed, japanese);
             if (empty is not null)
                 systemParts.Add(empty);
+            if (ragResult.SearchFailed)
+                RememberSearchFailure(systemParts, scope, asked, plan.EffectiveQuery, japanese);
             return null;
         }
+
+        _failedAttempts.ForgetMatching(scope, asked, FailedAttemptNotes.SearchCheck);
 
         var rules = RagAnswerPolicy.Decide(plan, conversationMode, hits);
         systemParts.Add(ChatSystemPromptTexts.RagGroundingInstruction(japanese));
@@ -1632,6 +1648,35 @@ public sealed class ChatService
         }
 
         return hits.Select((h, i) => h.FormatSourceLabel(i)).ToArray();
+    }
+
+    private void RememberSearchFailure(
+        List<string> systemParts,
+        string? scope,
+        string asked,
+        string given,
+        bool japanese)
+    {
+        var note = FailedAttemptNotes.TryCreate(asked, given, FailedAttemptNotes.SearchCheck);
+        if (note is null)
+            return;
+
+        var already = false;
+        foreach (var item in _failedAttempts.List(scope))
+        {
+            if (!FailedAttemptNotes.Same(item, note.Value))
+                continue;
+            already = true;
+            break;
+        }
+
+        _failedAttempts.Remember(scope, note.Value);
+        if (already)
+            return;
+
+        var block = FailedAttemptNotes.FormatForPrompt([note.Value], japanese);
+        if (block is not null)
+            systemParts.Add(block);
     }
 
     private static bool IsHeavyRequest(bool hasImage, bool hasFile, string? attachedText, int lightAttachMaxChars)
