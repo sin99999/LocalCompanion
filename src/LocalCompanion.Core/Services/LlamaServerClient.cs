@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -320,6 +321,9 @@ public sealed class LlamaServerClient
                 var tok = LlamaChatTimings.TryReadPredictedPerSecond(root);
                 if (tok is not null)
                     yield return new LlamaStreamPiece("timings", LlamaChatTimings.FormatTokPerSec(tok.Value));
+                var contextTokens = LlamaChatTimings.TryReadContextTokens(root);
+                if (contextTokens is not null)
+                    yield return new LlamaStreamPiece("context", contextTokens.Value.ToString(CultureInfo.InvariantCulture));
                 if (root.TryGetProperty("error", out var err))
                 {
                     var message = err.TryGetProperty("message", out var errMsg) ? errMsg.GetString() : null;

@@ -139,6 +139,7 @@ internal static partial class LocalizationResources
         ["Chat.Status.Sending"] = "보내는 중입니다…",
         ["Chat.Status.Generating"] = "생성하는 중입니다…",
         ["Chat.Status.TokenSpeed"] = "{0} tok/s",
+        ["Chat.Status.TokenSpeedWithContext"] = "{0} tok/s · 문맥 {1}",
         ["Chat.Status.Reasoning"] = "추론하는 중입니다…",
         ["Chat.Status.FetchingWeb"] = "웹 내용을 가져오는 중입니다…",
         ["Chat.ReasoningLabel"] = "추론",

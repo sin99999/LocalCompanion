@@ -694,6 +694,9 @@ public partial class ChatPageViewModel : ObservableObject
                         case "timings":
                             ApplyTokenSpeed(chunk.Text);
                             break;
+                        case "context":
+                            ApplyContextTokens(chunk.Text);
+                            break;
                         case "done":
                             if (!string.IsNullOrWhiteSpace(chunk.Text))
                             {

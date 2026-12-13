@@ -134,6 +134,7 @@ internal static partial class LocalizationResources
         ["Chat.Status.Sending"] = "Envoi…",
         ["Chat.Status.Generating"] = "Génération…",
         ["Chat.Status.TokenSpeed"] = "{0} tok/s",
+        ["Chat.Status.TokenSpeedWithContext"] = "{0} tok/s · contexte {1}",
         ["Chat.Status.Reasoning"] = "Raisonnement…",
         ["Chat.Status.FetchingWeb"] = "Récupération du contenu web…",
         ["Chat.ReasoningLabel"] = "Raisonnement",

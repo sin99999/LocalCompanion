@@ -995,6 +995,10 @@ public sealed class ChatService
                 {
                     yield return new ChatStreamChunkDto("timings", piece.Text);
                 }
+                else if (piece.Kind == "context")
+                {
+                    yield return new ChatStreamChunkDto("context", piece.Text);
+                }
                 else if (piece.Kind == "reasoning")
                 {
                     reasoningBuilder.Append(piece.Text);

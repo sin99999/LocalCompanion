@@ -6,17 +6,24 @@ namespace LocalCompanion.Services.LlamaNative;
 /// <summary>llama-server の SSE / JSON から生成 tok/s を拾う。</summary>
 internal static class LlamaChatTimings
 {
-    internal static double? TryReadPredictedPerSecond(JsonElement root)
+    internal static int? TryReadContextTokens(JsonElement root)
     {
-        JsonElement timings = default;
-        if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("timings", out var nested))
-            timings = nested;
-        else if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("predicted_per_second", out _))
-            timings = root;
-        else
+        if (!TryGetTimings(root, out var timings))
+            return null;
+        if (!TryNonNegativeCount(timings, "cache_n", out var cache)
+            || !TryNonNegativeCount(timings, "prompt_n", out var prompt)
+            || !TryNonNegativeCount(timings, "predicted_n", out var predicted))
             return null;
 
-        if (timings.ValueKind != JsonValueKind.Object)
+        var sum = (long)cache + prompt + predicted;
+        if (sum <= 0 || sum > int.MaxValue)
+            return null;
+        return (int)sum;
+    }
+
+    internal static double? TryReadPredictedPerSecond(JsonElement root)
+    {
+        if (!TryGetTimings(root, out var timings))
             return null;
 
         if (timings.TryGetProperty("predicted_per_second", out var pps)
@@ -34,6 +41,46 @@ internal static class LlamaChatTimings
 
     internal static string FormatTokPerSec(double value) =>
         value.ToString("0.0", CultureInfo.InvariantCulture);
+
+    private static bool TryGetTimings(JsonElement root, out JsonElement timings)
+    {
+        timings = default;
+        if (root.ValueKind != JsonValueKind.Object)
+            return false;
+        if (root.TryGetProperty("timings", out var nested))
+        {
+            timings = nested;
+            return nested.ValueKind == JsonValueKind.Object;
+        }
+
+        if (root.TryGetProperty("predicted_per_second", out _))
+        {
+            timings = root;
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool TryNonNegativeCount(JsonElement timings, string name, out int value)
+    {
+        value = 0;
+        if (!timings.TryGetProperty(name, out var el) || el.ValueKind != JsonValueKind.Number)
+            return false;
+        if (el.TryGetInt32(out var n) && n >= 0)
+        {
+            value = n;
+            return true;
+        }
+
+        if (!el.TryGetDouble(out var raw) || raw < 0 || raw > int.MaxValue || double.IsNaN(raw) || double.IsInfinity(raw))
+            return false;
+        var rounded = Math.Round(raw);
+        if (Math.Abs(raw - rounded) > 0.001)
+            return false;
+        value = (int)rounded;
+        return true;
+    }
 
     private static bool TryPositiveDouble(JsonElement el, out double value)
     {

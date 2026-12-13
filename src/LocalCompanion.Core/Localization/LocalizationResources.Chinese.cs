@@ -139,6 +139,7 @@ internal static partial class LocalizationResources
         ["Chat.Status.Sending"] = "正在发送…",
         ["Chat.Status.Generating"] = "正在生成…",
         ["Chat.Status.TokenSpeed"] = "{0} tok/s",
+        ["Chat.Status.TokenSpeedWithContext"] = "{0} tok/s · 上下文 {1}",
         ["Chat.Status.Reasoning"] = "正在推理…",
         ["Chat.Status.FetchingWeb"] = "正在获取网页内容…",
         ["Chat.ReasoningLabel"] = "推理",

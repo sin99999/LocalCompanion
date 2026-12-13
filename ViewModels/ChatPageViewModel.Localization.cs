@@ -26,6 +26,7 @@ public partial class ChatPageViewModel
     private object[]? _statusArgs;
     private bool _settingStatusByKey;
     private string? _lastTokenSpeedValue;
+    private string? _lastContextTokens;
 
     /// <summary>ステータスをキーで設定する（言語切替時に再翻訳できる）。</summary>
     internal void SetStatusByKey(string key, params object[] args)
@@ -94,14 +95,26 @@ public partial class ChatPageViewModel
     private void ApplyTokenSpeed(string formattedRate)
     {
         _lastTokenSpeedValue = formattedRate;
+        _lastContextTokens = null;
+        RefreshTokenSpeedUi();
+    }
+
+    private void ApplyContextTokens(string tokenCount)
+    {
+        if (string.IsNullOrWhiteSpace(_lastTokenSpeedValue))
+            return;
+        _lastContextTokens = tokenCount;
         RefreshTokenSpeedUi();
     }
 
     private void RefreshTokenSpeedUi()
     {
-        TokenSpeedText = string.IsNullOrWhiteSpace(_lastTokenSpeedValue)
-            ? ""
-            : _loc.Format("Chat.Status.TokenSpeed", _lastTokenSpeedValue);
+        if (string.IsNullOrWhiteSpace(_lastTokenSpeedValue))
+            TokenSpeedText = "";
+        else if (string.IsNullOrWhiteSpace(_lastContextTokens))
+            TokenSpeedText = _loc.Format("Chat.Status.TokenSpeed", _lastTokenSpeedValue);
+        else
+            TokenSpeedText = _loc.Format("Chat.Status.TokenSpeedWithContext", _lastTokenSpeedValue, _lastContextTokens);
         OnPropertyChanged(nameof(TokenSpeedVisibility));
     }
 }
