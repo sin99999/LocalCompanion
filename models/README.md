@@ -202,7 +202,7 @@ models/
 
 | モデル変更が反映されない | **モデル選択** で **モデルを適用（llama 再起動）** を押します |
 
-| フォルダ移動 | `LocalCompanion.exe`・`models/`・`scripts/`・`characters/` を同じ階層で移動 |
+| フォルダ移動 | `LocalCompanion.exe`、`models/`、`scripts/`、`characters/` を、同じ階層のまま移してください |
 
 
 

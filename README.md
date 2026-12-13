@@ -127,7 +127,7 @@ vision 用の mmproj が必要な場合は、**アプリ側の `models\` フォ�
 | vision 用ファイル（mmproj） | 画像を読むときに必要です。アプリは、自分の `models\` フォルダに取得します |
 | Julia-1 | 判断用の重みです。既定ではオンです。`tools\Julia\Julia-1-Q8_0.gguf` を取得します。お手持ちのチャット用 GGUF を選んでも、この取得はスキップしません。**設定 → 基本設定** で止められます |
 
-アプリは、お使いの GPU を確認し、適した設定で llama-server を起動します。この経路の初回は **インターネット接続** が必要です。会話用の llama-server が起動できたあと、Julia-1 の取得を別途始めます。CPU で動かすときは、別の llama-server も `tools\Julia` に取得します。GPU で動かすときは、会話用に取得した llama-server を使います。
+アプリは、お使いの GPU を確認し、適した設定で llama-server を起動します。持っていない場合の初回は、**インターネット接続** が必要です。会話用の llama-server が起動できたあと、Julia-1 の取得を別途始めます。CPU で動かすときは、別の llama-server も `tools\Julia` に取得します。GPU で動かすときは、会話用に取得した llama-server を使います。
 
 2 回目以降は、すでに準備済みの場合はすぐ使い始められます。
 
