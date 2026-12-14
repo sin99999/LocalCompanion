@@ -42,7 +42,8 @@ public sealed record RemoteHealthResponse(
     [property: JsonPropertyName("voicevoxAvailable")] bool VoicevoxAvailable,
     [property: JsonPropertyName("allowVoicevox")] bool AllowVoicevox,
     [property: JsonPropertyName("allowMemoryAndRag")] bool AllowMemoryAndRag,
-    [property: JsonPropertyName("characterCount")] int CharacterCount);
+    [property: JsonPropertyName("characterCount")] int CharacterCount,
+    [property: JsonPropertyName("imageAttachEnabled")] bool ImageAttachEnabled = false);
 
 public sealed record RemoteCharacterItem(
     [property: JsonPropertyName("presetFileName")] string PresetFileName,
@@ -63,7 +64,8 @@ public sealed record RemoteCharactersResponse(
 public sealed record RemoteChatRequest(
     [property: JsonPropertyName("message")] string Message,
     [property: JsonPropertyName("presetFileName")] string? PresetFileName = null,
-    [property: JsonPropertyName("useReasoning")] bool UseReasoning = false);
+    [property: JsonPropertyName("useReasoning")] bool UseReasoning = false,
+    [property: JsonPropertyName("imageBase64")] string? ImageBase64 = null);
 
 public sealed record RemoteTtsRequest(
     [property: JsonPropertyName("text")] string Text,

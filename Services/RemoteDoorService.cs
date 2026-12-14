@@ -14,6 +14,7 @@ public sealed class RemoteDoorService : IRemoteDoorHandler, IAsyncDisposable
     private readonly CharacterPresetService _presets;
     private readonly VoicevoxClient _voicevoxClient;
     private readonly VoicevoxSettingsStore _voicevoxSettings;
+    private readonly RuntimeHealthService _health;
     private readonly SemaphoreSlim _chatGate = new(1, 1);
     private readonly SemaphoreSlim _ttsGate = new(1, 1);
     private readonly object _hostGate = new();
@@ -26,12 +27,14 @@ public sealed class RemoteDoorService : IRemoteDoorHandler, IAsyncDisposable
         ChatService chat,
         CharacterPresetService presets,
         VoicevoxClient voicevoxClient,
-        VoicevoxSettingsStore voicevoxSettings)
+        VoicevoxSettingsStore voicevoxSettings,
+        RuntimeHealthService health)
     {
         _chat = chat;
         _presets = presets;
         _voicevoxClient = voicevoxClient;
         _voicevoxSettings = voicevoxSettings;
+        _health = health;
     }
 
     public bool IsRunning
@@ -182,13 +185,15 @@ public sealed class RemoteDoorService : IRemoteDoorHandler, IAsyncDisposable
             }
         }
 
+        var runtime = await _health.GetAsync(ct);
         return new RemoteHealthResponse(
             Status: "ok",
             App: "LocalCompanion",
             VoicevoxAvailable: vvAvailable,
             AllowVoicevox: snap.AllowVoicevox,
             AllowMemoryAndRag: snap.AllowMemoryAndRag,
-            CharacterCount: presets.Count + 1);
+            CharacterCount: presets.Count + 1,
+            ImageAttachEnabled: runtime.ImageAttachEnabled);
     }
 
     public Task<RemoteCharactersResponse> GetCharactersAsync(CancellationToken ct)
@@ -211,9 +216,20 @@ public sealed class RemoteDoorService : IRemoteDoorHandler, IAsyncDisposable
         RemoteChatRequest request,
         [EnumeratorCancellation] CancellationToken ct)
     {
-        var refusal = RemoteDoorPolicy.Refusal(request.Message);
+        var imageRefusal = RemoteDoorImage.Refusal(request.ImageBase64, out var imageDataUrl);
+        if (imageRefusal is not null)
+            throw new RemoteDoorException(400, imageRefusal);
+
+        var refusal = RemoteDoorPolicy.Refusal(request.Message, imageDataUrl is not null);
         if (refusal is not null)
             throw new RemoteDoorException(400, refusal);
+
+        if (imageDataUrl is not null)
+        {
+            var runtime = await _health.GetAsync(ct);
+            if (!runtime.ImageAttachEnabled)
+                throw new RemoteDoorException(400, runtime.ImageAttachHint ?? "Images cannot be attached with this model.");
+        }
 
         var registered = _presets.List().Presets;
         if (!RemoteDoorPolicy.TryValidatePresetFileName(request.PresetFileName, registered, out var presetFileName))
@@ -238,7 +254,8 @@ public sealed class RemoteDoorService : IRemoteDoorHandler, IAsyncDisposable
             timeout.CancelAfter(TimeSpan.FromMinutes(3));
 
             var chatReq = new ChatRequestDto(
-                Message: request.Message.Trim(),
+                Message: (request.Message ?? "").Trim(),
+                ImagesBase64: imageDataUrl is null ? null : [imageDataUrl],
                 UseRag: snap.AllowMemoryAndRag,
                 UseReasoning: request.UseReasoning,
                 UseHistory: true,
@@ -261,7 +278,8 @@ public sealed class RemoteDoorService : IRemoteDoorHandler, IAsyncDisposable
     public Task SaveInterruptedDoorReplyAsync(RemoteChatRequest request, string partialAssistant, CancellationToken ct)
     {
         var partial = partialAssistant.Trim();
-        if (partial.Length == 0 || string.IsNullOrWhiteSpace(request.Message))
+        var hasImage = !string.IsNullOrWhiteSpace(request.ImageBase64);
+        if (partial.Length == 0 || (string.IsNullOrWhiteSpace(request.Message) && !hasImage))
             return Task.CompletedTask;
 
         var registered = _presets.List().Presets;
@@ -271,7 +289,8 @@ public sealed class RemoteDoorService : IRemoteDoorHandler, IAsyncDisposable
         var presetKey = CharacterPresetService.ResolveSessionPresetKey(presetFileName);
         var sessionId = RemoteDoorPolicy.SessionIdFor(presetKey);
         _chat.EnsureDoorSession(sessionId, presetKey, RemoteDoorPolicy.SessionTitle);
-        _chat.SaveInterruptedDoorReply(sessionId, presetKey, request.Message, partial);
+        var savedMessage = string.IsNullOrWhiteSpace(request.Message) ? "（画像）" : request.Message;
+        _chat.SaveInterruptedDoorReply(sessionId, presetKey, savedMessage, partial);
         return Task.CompletedTask;
     }
 

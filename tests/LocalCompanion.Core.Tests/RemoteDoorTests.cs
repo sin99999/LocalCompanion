@@ -67,6 +67,24 @@ public sealed class RemoteDoorPolicyTests
         Assert.NotNull(RemoteDoorPolicy.Refusal("この内容をデスクトップにメモ.txtで保存して"));
         Assert.NotNull(RemoteDoorPolicy.Refusal("キャラクター設定の口調を変更して保存して"));
         Assert.Null(RemoteDoorPolicy.Refusal("こんにちは、今日の天気はどう？"));
+        Assert.Null(RemoteDoorPolicy.Refusal("", hasImage: true));
+        Assert.Null(RemoteDoorPolicy.Refusal("   ", hasImage: true));
+    }
+
+    [Fact]
+    public void DoorImage_AcceptsJpegAndRejectsGarbage()
+    {
+        var jpeg = Convert.ToBase64String(new byte[] { 0xFF, 0xD8, 0xFF, 0x01 });
+        Assert.Null(RemoteDoorImage.Refusal(jpeg, out var dataUrl));
+        Assert.StartsWith("data:image/jpeg;base64,", dataUrl);
+
+        Assert.Equal("The image is not valid base64.", RemoteDoorImage.Refusal("@@@@", out _));
+        Assert.Equal("The image type is not supported.", RemoteDoorImage.Refusal(Convert.ToBase64String("hello"u8.ToArray()), out _));
+        var huge = new byte[RemoteDoorPolicy.MaxChatImageBytes + 1];
+        huge[0] = 0xFF;
+        huge[1] = 0xD8;
+        huge[2] = 0xFF;
+        Assert.Equal("The image is too large.", RemoteDoorImage.Refusal(Convert.ToBase64String(huge), out _));
     }
 
     [Fact]
@@ -215,6 +233,7 @@ public sealed class RemoteHttpHostTests
     {
         public bool VoicevoxEnabled { get; set; } = true;
         public string? LastPreset { get; private set; }
+        public string? LastImage { get; private set; }
         public int ChatCalls { get; private set; }
 
         public Task<RemoteHealthResponse> GetHealthAsync(CancellationToken ct) =>
@@ -237,6 +256,7 @@ public sealed class RemoteHttpHostTests
         {
             ChatCalls++;
             LastPreset = request.PresetFileName;
+            LastImage = request.ImageBase64;
             await Task.Yield();
             yield return new ChatStreamChunkDto("content", "こん");
             if (HoldAfterFirstChunk)
@@ -333,6 +353,7 @@ public sealed class RemoteHttpHostTests
             using var doc = JsonDocument.Parse(body);
             Assert.Equal("ok", doc.RootElement.GetProperty("status").GetString());
             Assert.Equal(2, doc.RootElement.GetProperty("characterCount").GetInt32());
+            Assert.False(doc.RootElement.GetProperty("imageAttachEnabled").GetBoolean());
         }
 
         using (var charsResp = await http.GetAsync($"{baseUrl}/api/remote/characters"))
@@ -372,6 +393,17 @@ public sealed class RemoteHttpHostTests
             Assert.Contains("\"text\":\"こん\"", sse);
             Assert.Contains("\"type\":\"done\"", sse);
             Assert.Equal("akari.json", handler.LastPreset);
+        }
+
+        var jpeg = Convert.ToBase64String(new byte[] { 0xFF, 0xD8, 0xFF, 0x02 });
+        using (var imageContent = new StringContent(
+                   JsonSerializer.Serialize(new { message = "", imageBase64 = jpeg }),
+                   Encoding.UTF8,
+                   "application/json"))
+        using (var imageResp = await http.PostAsync($"{baseUrl}/api/remote/chat/stream", imageContent))
+        {
+            Assert.Equal(HttpStatusCode.OK, imageResp.StatusCode);
+            Assert.StartsWith("data:image/jpeg;base64,", handler.LastImage);
         }
 
         // 6. TTS 正常 -> WAV

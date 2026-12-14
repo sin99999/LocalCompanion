@@ -14,17 +14,19 @@ public static class RemoteDoorPolicy
     public const int MaxTtsChars = 1000;
     public const int MaxHeaderBytes = 16 * 1024;
     public const int MaxRequestBodyBytes = 64 * 1024;
+    public const int MaxChatImageBytes = 1500 * 1024;
+    public const int MaxChatRequestBodyBytes = 3 * 1024 * 1024;
     public const int MinTokenLength = 24;
 
     public const string SessionPrefix = "remote-door-";
     public const string SessionTitle = "Remote";
 
-    public static string? Refusal(string? message)
+    public static string? Refusal(string? message, bool hasImage = false)
     {
-        if (string.IsNullOrWhiteSpace(message))
+        if (string.IsNullOrWhiteSpace(message) && !hasImage)
             return "The message is empty.";
 
-        var text = message.Trim();
+        var text = (message ?? "").Trim();
         if (text.Length > MaxMessageChars)
             return "The message is too long.";
 

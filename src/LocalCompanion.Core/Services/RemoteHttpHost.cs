@@ -239,6 +239,13 @@ public sealed class RemoteHttpHost : IAsyncDisposable
 
             if (method == "POST" && path == "/api/remote/chat/stream")
             {
+                if (req.Body.Length > RemoteDoorPolicy.MaxRequestBodyBytes
+                    && DeserializeBody<RemoteChatRequest>(req.Body) is not { ImageBase64: { Length: > 0 } })
+                {
+                    await WriteJsonErrorAsync(stream, 413, "Request body too large.", ct);
+                    return;
+                }
+
                 var chatReq = DeserializeBody<RemoteChatRequest>(req.Body);
                 if (chatReq is null)
                 {
@@ -246,7 +253,17 @@ public sealed class RemoteHttpHost : IAsyncDisposable
                     return;
                 }
 
-                var refusal = RemoteDoorPolicy.Refusal(chatReq.Message);
+                var imageRefusal = RemoteDoorImage.Refusal(chatReq.ImageBase64, out var imageDataUrl);
+                if (imageRefusal is not null)
+                {
+                    await WriteJsonErrorAsync(stream, 400, imageRefusal, ct);
+                    return;
+                }
+
+                if (imageDataUrl is not null)
+                    chatReq = chatReq with { ImageBase64 = imageDataUrl };
+
+                var refusal = RemoteDoorPolicy.Refusal(chatReq.Message, imageDataUrl is not null);
                 if (refusal is not null)
                 {
                     await WriteJsonErrorAsync(stream, 400, refusal, ct);
@@ -515,7 +532,7 @@ public sealed class RemoteHttpHost : IAsyncDisposable
     private static async Task<ParsedHttpRequest?> ReadHttpRequestAsync(NetworkStream stream, CancellationToken hostCt)
     {
         using var readTimeout = CancellationTokenSource.CreateLinkedTokenSource(hostCt);
-        readTimeout.CancelAfter(TimeSpan.FromSeconds(10));
+        readTimeout.CancelAfter(TimeSpan.FromSeconds(30));
         var ct = readTimeout.Token;
 
         var buffer = new byte[4096];
@@ -567,7 +584,10 @@ public sealed class RemoteHttpHost : IAsyncDisposable
         {
             if (!int.TryParse(clRaw, out contentLength) || contentLength < 0)
                 return ParsedHttpRequest.Error(400, "Invalid Content-Length.");
-            if (contentLength > RemoteDoorPolicy.MaxRequestBodyBytes)
+            var maxBody = string.Equals(path, "/api/remote/chat/stream", StringComparison.Ordinal)
+                ? RemoteDoorPolicy.MaxChatRequestBodyBytes
+                : RemoteDoorPolicy.MaxRequestBodyBytes;
+            if (contentLength > maxBody)
                 return ParsedHttpRequest.Error(413, "Request body too large.");
         }
 
