@@ -21,7 +21,7 @@ public static class RemoteDoorPolicy
     public const string SessionPrefix = "remote-door-";
     public const string SessionTitle = "Remote";
 
-    public static string? Refusal(string? message, bool hasImage = false)
+    public static string? Refusal(string? message, bool hasImage = false, bool allowPersonaUpdate = false)
     {
         if (string.IsNullOrWhiteSpace(message) && !hasImage)
             return "The message is empty.";
@@ -33,7 +33,7 @@ public static class RemoteDoorPolicy
         if (ChatExportRequestParser.TryParse(text, out _))
             return "This door does not write files.";
 
-        if (CharacterSelfImproveIntent.LooksLikePersonaUpdateRequest(text))
+        if (!allowPersonaUpdate && CharacterSelfImproveIntent.LooksLikePersonaUpdateRequest(text))
             return "This door does not change character settings.";
 
         return null;

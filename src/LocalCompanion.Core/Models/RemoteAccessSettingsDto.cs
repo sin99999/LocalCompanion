@@ -88,3 +88,17 @@ public sealed record RemoteCharacterGrowResponse(
 
 public sealed record RemoteCharacterGrowRequest(
     [property: JsonPropertyName("enabled")] bool? Enabled = null);
+
+public sealed record RemoteCharacterGrowProposalResponse(
+    [property: JsonPropertyName("pending")] bool Pending,
+    [property: JsonPropertyName("proposalId")] string? ProposalId = null,
+    [property: JsonPropertyName("characterName")] string? CharacterName = null,
+    [property: JsonPropertyName("reason")] string? Reason = null,
+    [property: JsonPropertyName("diffPreview")] string? DiffPreview = null);
+
+public sealed record RemoteCharacterGrowDecideRequest(
+    [property: JsonPropertyName("proposalId")] string? ProposalId = null,
+    [property: JsonPropertyName("approve")] bool? Approve = null);
+
+public sealed record RemoteCharacterGrowDecideResponse(
+    [property: JsonPropertyName("applied")] bool Applied);

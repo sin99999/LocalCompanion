@@ -18,6 +18,8 @@ public interface IRemoteDoorHandler
     Task<RemoteVoicevoxSpeakersResponse> SetVoicevoxSpeakerAsync(RemoteVoicevoxSpeakerRequest request, CancellationToken ct);
     Task<RemoteCharacterGrowResponse> GetCharacterGrowAsync(CancellationToken ct);
     Task<RemoteCharacterGrowResponse> SetCharacterGrowAsync(RemoteCharacterGrowRequest request, CancellationToken ct);
+    Task<RemoteCharacterGrowProposalResponse> ProposeCharacterGrowAsync(CancellationToken ct);
+    Task<RemoteCharacterGrowDecideResponse> DecideCharacterGrowAsync(RemoteCharacterGrowDecideRequest request, CancellationToken ct);
 }
 
 /// <summary>
@@ -265,7 +267,11 @@ public sealed class RemoteHttpHost : IAsyncDisposable
                 if (imageDataUrl is not null)
                     chatReq = chatReq with { ImageBase64 = imageDataUrl };
 
-                var refusal = RemoteDoorPolicy.Refusal(chatReq.Message, imageDataUrl is not null);
+                var grow = await _handler.GetCharacterGrowAsync(ct);
+                var refusal = RemoteDoorPolicy.Refusal(
+                    chatReq.Message,
+                    imageDataUrl is not null,
+                    allowPersonaUpdate: grow.Enabled);
                 if (refusal is not null)
                 {
                     await WriteJsonErrorAsync(stream, 400, refusal, ct);
@@ -336,6 +342,27 @@ public sealed class RemoteHttpHost : IAsyncDisposable
 
                 var grow = await _handler.SetCharacterGrowAsync(growReq, ct);
                 await WriteJsonAsync(stream, 200, grow, ct);
+                return;
+            }
+
+            if (method == "POST" && path == "/api/remote/character-grow/propose")
+            {
+                var proposal = await _handler.ProposeCharacterGrowAsync(ct);
+                await WriteJsonAsync(stream, 200, proposal, ct);
+                return;
+            }
+
+            if (method == "POST" && path == "/api/remote/character-grow/proposal")
+            {
+                var decideReq = DeserializeBody<RemoteCharacterGrowDecideRequest>(req.Body);
+                if (decideReq?.ProposalId is null || decideReq.Approve is null)
+                {
+                    await WriteJsonErrorAsync(stream, 400, "proposalId and approve are required.", ct);
+                    return;
+                }
+
+                var decided = await _handler.DecideCharacterGrowAsync(decideReq, ct);
+                await WriteJsonAsync(stream, 200, decided, ct);
                 return;
             }
 

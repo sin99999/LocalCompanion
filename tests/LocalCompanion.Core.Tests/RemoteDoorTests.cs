@@ -66,6 +66,7 @@ public sealed class RemoteDoorPolicyTests
         Assert.NotNull(RemoteDoorPolicy.Refusal(new string('a', RemoteDoorPolicy.MaxMessageChars + 1)));
         Assert.NotNull(RemoteDoorPolicy.Refusal("この内容をデスクトップにメモ.txtで保存して"));
         Assert.NotNull(RemoteDoorPolicy.Refusal("キャラクター設定の口調を変更して保存して"));
+        Assert.Null(RemoteDoorPolicy.Refusal("キャラクター設定の口調を変更して保存して", allowPersonaUpdate: true));
         Assert.Null(RemoteDoorPolicy.Refusal("こんにちは、今日の天気はどう？"));
         Assert.Null(RemoteDoorPolicy.Refusal("", hasImage: true));
         Assert.Null(RemoteDoorPolicy.Refusal("   ", hasImage: true));
@@ -322,6 +323,36 @@ public sealed class RemoteHttpHostTests
                 throw new RemoteDoorException(400, "enabled is required.");
             CharacterGrowEnabled = request.Enabled.Value;
             return Task.FromResult(new RemoteCharacterGrowResponse(CharacterGrowEnabled));
+        }
+
+        public string? PendingProposalId { get; private set; }
+        public bool LastApprove { get; private set; }
+        public bool GrowApplied { get; private set; }
+
+        public Task<RemoteCharacterGrowProposalResponse> ProposeCharacterGrowAsync(CancellationToken ct)
+        {
+            if (!CharacterGrowEnabled)
+                return Task.FromResult(new RemoteCharacterGrowProposalResponse(false));
+
+            PendingProposalId = "grow-1";
+            return Task.FromResult(new RemoteCharacterGrowProposalResponse(
+                true,
+                PendingProposalId,
+                "アカリ",
+                "口調を少し直す",
+                "変更後: 明るく話す"));
+        }
+
+        public Task<RemoteCharacterGrowDecideResponse> DecideCharacterGrowAsync(
+            RemoteCharacterGrowDecideRequest request,
+            CancellationToken ct)
+        {
+            if (request.ProposalId != PendingProposalId)
+                throw new RemoteDoorException(409, "The proposal is no longer pending.");
+            LastApprove = request.Approve == true;
+            GrowApplied = LastApprove;
+            PendingProposalId = null;
+            return Task.FromResult(new RemoteCharacterGrowDecideResponse(GrowApplied));
         }
 
         private RemoteVoicevoxSpeakersResponse SpeakerResponse() =>
@@ -736,5 +767,56 @@ public sealed class RemoteHttpHostTests
         Assert.Equal(HttpStatusCode.OK, offResp.StatusCode);
         Assert.False(handler.CharacterGrowEnabled);
         Assert.Equal(3, handler.SpeakerId);
+    }
+
+    [Fact]
+    public async Task Host_LetsMiniApproveAGrowProposal()
+    {
+        var token = RemoteDoorPolicy.GenerateToken();
+        var handler = new FakeRemoteHandler();
+        await using var host = new RemoteHttpHost(IPAddress.Loopback, 0, token, handler);
+        host.Start();
+
+        var baseUrl = $"http://127.0.0.1:{host.BoundPort}";
+        using var http = new HttpClient();
+        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        using var turnOn = new StringContent("{\"enabled\":true}", Encoding.UTF8, "application/json");
+        using (var onResp = await http.PostAsync($"{baseUrl}/api/remote/character-grow", turnOn))
+        {
+            Assert.Equal(HttpStatusCode.OK, onResp.StatusCode);
+        }
+
+        using (var noAuth = await new HttpClient().PostAsync(
+            $"{baseUrl}/api/remote/character-grow/propose",
+            new StringContent("{}", Encoding.UTF8, "application/json")))
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, noAuth.StatusCode);
+        }
+
+        using var propose = new StringContent("{}", Encoding.UTF8, "application/json");
+        using var proposeResp = await http.PostAsync($"{baseUrl}/api/remote/character-grow/propose", propose);
+        Assert.Equal(HttpStatusCode.OK, proposeResp.StatusCode);
+        var proposed = await proposeResp.Content.ReadAsStringAsync();
+        Assert.Contains("\"pending\":true", proposed);
+        Assert.Contains("\"proposalId\":\"grow-1\"", proposed);
+        Assert.Contains("アカリ", proposed);
+
+        using var missing = new StringContent("{}", Encoding.UTF8, "application/json");
+        using (var missingResp = await http.PostAsync($"{baseUrl}/api/remote/character-grow/proposal", missing))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, missingResp.StatusCode);
+        }
+
+        using var approve = new StringContent("{\"proposalId\":\"grow-1\",\"approve\":true}", Encoding.UTF8, "application/json");
+        using var approveResp = await http.PostAsync($"{baseUrl}/api/remote/character-grow/proposal", approve);
+        Assert.Equal(HttpStatusCode.OK, approveResp.StatusCode);
+        var approved = await approveResp.Content.ReadAsStringAsync();
+        Assert.Contains("\"applied\":true", approved);
+        Assert.True(handler.GrowApplied);
+        Assert.Null(handler.PendingProposalId);
+
+        using var again = await http.PostAsync($"{baseUrl}/api/remote/character-grow/proposal", approve);
+        Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
     }
 }

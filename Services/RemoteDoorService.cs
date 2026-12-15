@@ -16,7 +16,14 @@ public sealed class RemoteDoorService : IRemoteDoorHandler, IAsyncDisposable
     private readonly VoicevoxSettingsStore _voicevoxSettings;
     private readonly RuntimeHealthService _health;
     private readonly AppAppearanceService _appearance;
+    private readonly CharacterSelfImproveService _selfImprove;
     private readonly SemaphoreSlim _chatGate = new(1, 1);
+    private readonly object _growGate = new();
+    private string? _lastGrowPreset;
+    private string? _lastGrowUser;
+    private string? _lastGrowAssistant;
+    private string? _pendingGrowId;
+    private CharacterSelfImproveProposal? _pendingGrow;
     private readonly SemaphoreSlim _ttsGate = new(1, 1);
     private readonly object _hostGate = new();
 
@@ -30,7 +37,8 @@ public sealed class RemoteDoorService : IRemoteDoorHandler, IAsyncDisposable
         VoicevoxClient voicevoxClient,
         VoicevoxSettingsStore voicevoxSettings,
         RuntimeHealthService health,
-        AppAppearanceService appearance)
+        AppAppearanceService appearance,
+        CharacterSelfImproveService selfImprove)
     {
         _chat = chat;
         _presets = presets;
@@ -38,6 +46,7 @@ public sealed class RemoteDoorService : IRemoteDoorHandler, IAsyncDisposable
         _voicevoxSettings = voicevoxSettings;
         _health = health;
         _appearance = appearance;
+        _selfImprove = selfImprove;
     }
 
     public bool IsRunning
@@ -223,7 +232,10 @@ public sealed class RemoteDoorService : IRemoteDoorHandler, IAsyncDisposable
         if (imageRefusal is not null)
             throw new RemoteDoorException(400, imageRefusal);
 
-        var refusal = RemoteDoorPolicy.Refusal(request.Message, imageDataUrl is not null);
+        var refusal = RemoteDoorPolicy.Refusal(
+            request.Message,
+            imageDataUrl is not null,
+            allowPersonaUpdate: _appearance.Current.CharacterSelfImproveEnabled);
         if (refusal is not null)
             throw new RemoteDoorException(400, refusal);
 
@@ -267,10 +279,26 @@ public sealed class RemoteDoorService : IRemoteDoorHandler, IAsyncDisposable
                 UseMemory: snap.AllowMemoryAndRag,
                 OverridePresetFileName: presetFileName);
 
+            var assistant = new System.Text.StringBuilder();
+            var completed = false;
             await foreach (var chunk in _chat.StreamChatAsync(chatReq, timeout.Token))
             {
+                if (chunk.Type == "content" && !string.IsNullOrEmpty(chunk.Text))
+                    assistant.Append(chunk.Text);
+                if (chunk.Done)
+                {
+                    completed = true;
+                    if (!string.IsNullOrWhiteSpace(chunk.Text))
+                    {
+                        assistant.Clear();
+                        assistant.Append(chunk.Text);
+                    }
+                }
                 yield return chunk;
             }
+
+            if (completed)
+                RememberDoorTurn(presetFileName, chatReq.Message, assistant.ToString());
         }
         finally
         {
@@ -387,6 +415,127 @@ public sealed class RemoteDoorService : IRemoteDoorHandler, IAsyncDisposable
 
         _appearance.SetCharacterSelfImproveEnabled(request.Enabled.Value);
         return Task.FromResult(new RemoteCharacterGrowResponse(_appearance.Current.CharacterSelfImproveEnabled));
+    }
+
+    public async Task<RemoteCharacterGrowProposalResponse> ProposeCharacterGrowAsync(CancellationToken ct)
+    {
+        if (!_appearance.Current.CharacterSelfImproveEnabled)
+            return new RemoteCharacterGrowProposalResponse(false);
+
+        string? preset;
+        string? user;
+        string? assistant;
+        lock (_growGate)
+        {
+            preset = _lastGrowPreset;
+            user = _lastGrowUser;
+            assistant = _lastGrowAssistant;
+        }
+
+        if (string.IsNullOrWhiteSpace(preset) || string.IsNullOrWhiteSpace(assistant))
+            return new RemoteCharacterGrowProposalResponse(false);
+
+        var recent = LoadDoorTurns(preset);
+        CharacterSelfImproveProposal? proposal;
+        try
+        {
+            proposal = await _selfImprove.TryProposeAfterReplyAsync(
+                preset,
+                user ?? "",
+                assistant,
+                ct,
+                recent);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            proposal = null;
+        }
+
+        if (proposal is null)
+        {
+            lock (_growGate)
+            {
+                _pendingGrowId = null;
+                _pendingGrow = null;
+            }
+            return new RemoteCharacterGrowProposalResponse(false);
+        }
+
+        var id = Guid.NewGuid().ToString("N");
+        lock (_growGate)
+        {
+            _pendingGrowId = id;
+            _pendingGrow = proposal;
+        }
+
+        return new RemoteCharacterGrowProposalResponse(
+            true,
+            id,
+            proposal.CharacterName,
+            proposal.Reason,
+            string.IsNullOrWhiteSpace(proposal.DiffPreview) ? proposal.ProposedPersona : proposal.DiffPreview);
+    }
+
+    public Task<RemoteCharacterGrowDecideResponse> DecideCharacterGrowAsync(
+        RemoteCharacterGrowDecideRequest request,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.ProposalId) || request.Approve is null)
+            throw new RemoteDoorException(400, "proposalId and approve are required.");
+
+        CharacterSelfImproveProposal? pending;
+        lock (_growGate)
+        {
+            if (!string.Equals(_pendingGrowId, request.ProposalId, StringComparison.Ordinal) || _pendingGrow is null)
+                throw new RemoteDoorException(409, "The proposal is no longer pending.");
+            pending = _pendingGrow;
+            _pendingGrowId = null;
+            _pendingGrow = null;
+        }
+
+        if (request.Approve != true)
+            return Task.FromResult(new RemoteCharacterGrowDecideResponse(false));
+
+        if (!_selfImprove.TryApplyApprovedProposal(pending))
+            throw new RemoteDoorException(409, "The character settings changed before approval.");
+
+        return Task.FromResult(new RemoteCharacterGrowDecideResponse(true));
+    }
+
+    private void RememberDoorTurn(string? presetFileName, string? userMessage, string assistantReply)
+    {
+        lock (_growGate)
+        {
+            _lastGrowPreset = presetFileName;
+            _lastGrowUser = userMessage;
+            _lastGrowAssistant = assistantReply;
+        }
+    }
+
+    private IReadOnlyList<CharacterSelfImproveTranscript.Turn> LoadDoorTurns(string presetFileName)
+    {
+        var presetKey = CharacterPresetService.ResolveSessionPresetKey(presetFileName);
+        var sessionId = RemoteDoorPolicy.SessionIdFor(presetKey);
+        var rows = _chat.LoadSessionMessages(sessionId, 16);
+        var turns = new List<CharacterSelfImproveTranscript.Turn>();
+        foreach (var row in rows)
+        {
+            if (row.Role is not ("user" or "assistant"))
+                continue;
+            var text = (row.Content ?? string.Empty).Trim();
+            if (text.Length == 0)
+                continue;
+            turns.Add(new CharacterSelfImproveTranscript.Turn(row.Role, text));
+        }
+
+        const int maxTurns = 8;
+        if (turns.Count <= maxTurns)
+            return turns;
+        return turns.GetRange(turns.Count - maxTurns, maxTurns);
     }
 
     private void EnsureVoicevoxAllowed()
