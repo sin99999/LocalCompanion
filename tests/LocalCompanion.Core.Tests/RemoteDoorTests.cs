@@ -309,6 +309,21 @@ public sealed class RemoteHttpHostTests
             return Task.FromResult(SpeakerResponse());
         }
 
+        public bool CharacterGrowEnabled { get; private set; }
+
+        public Task<RemoteCharacterGrowResponse> GetCharacterGrowAsync(CancellationToken ct) =>
+            Task.FromResult(new RemoteCharacterGrowResponse(CharacterGrowEnabled));
+
+        public Task<RemoteCharacterGrowResponse> SetCharacterGrowAsync(
+            RemoteCharacterGrowRequest request,
+            CancellationToken ct)
+        {
+            if (request.Enabled is null)
+                throw new RemoteDoorException(400, "enabled is required.");
+            CharacterGrowEnabled = request.Enabled.Value;
+            return Task.FromResult(new RemoteCharacterGrowResponse(CharacterGrowEnabled));
+        }
+
         private RemoteVoicevoxSpeakersResponse SpeakerResponse() =>
             new(SpeakerId, new[]
             {
@@ -677,5 +692,49 @@ public sealed class RemoteHttpHostTests
         var changed = await changeResp.Content.ReadAsStringAsync();
         Assert.Contains("\"speakerId\":1", changed);
         Assert.Equal(1, handler.SpeakerId);
+    }
+
+    [Fact]
+    public async Task Host_TogglesCharacterGrowWithoutOtherSettings()
+    {
+        var token = RemoteDoorPolicy.GenerateToken();
+        var handler = new FakeRemoteHandler();
+        await using var host = new RemoteHttpHost(IPAddress.Loopback, 0, token, handler);
+        host.Start();
+
+        var baseUrl = $"http://127.0.0.1:{host.BoundPort}";
+        using var http = new HttpClient();
+
+        using (var noAuth = await http.GetAsync($"{baseUrl}/api/remote/character-grow"))
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, noAuth.StatusCode);
+        }
+
+        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using (var getResp = await http.GetAsync($"{baseUrl}/api/remote/character-grow"))
+        {
+            Assert.Equal(HttpStatusCode.OK, getResp.StatusCode);
+            var body = await getResp.Content.ReadAsStringAsync();
+            Assert.Contains("\"enabled\":false", body);
+        }
+
+        using var missing = new StringContent("{}", Encoding.UTF8, "application/json");
+        using (var missingResp = await http.PostAsync($"{baseUrl}/api/remote/character-grow", missing))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, missingResp.StatusCode);
+        }
+
+        using var turnOn = new StringContent("{\"enabled\":true}", Encoding.UTF8, "application/json");
+        using var onResp = await http.PostAsync($"{baseUrl}/api/remote/character-grow", turnOn);
+        Assert.Equal(HttpStatusCode.OK, onResp.StatusCode);
+        var turnedOn = await onResp.Content.ReadAsStringAsync();
+        Assert.Contains("\"enabled\":true", turnedOn);
+        Assert.True(handler.CharacterGrowEnabled);
+
+        using var turnOff = new StringContent("{\"enabled\":false}", Encoding.UTF8, "application/json");
+        using var offResp = await http.PostAsync($"{baseUrl}/api/remote/character-grow", turnOff);
+        Assert.Equal(HttpStatusCode.OK, offResp.StatusCode);
+        Assert.False(handler.CharacterGrowEnabled);
+        Assert.Equal(3, handler.SpeakerId);
     }
 }

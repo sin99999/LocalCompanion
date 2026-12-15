@@ -82,3 +82,9 @@ public sealed record RemoteVoicevoxSpeakersResponse(
 
 public sealed record RemoteVoicevoxSpeakerRequest(
     [property: JsonPropertyName("speakerId")] int? SpeakerId = null);
+
+public sealed record RemoteCharacterGrowResponse(
+    [property: JsonPropertyName("enabled")] bool Enabled);
+
+public sealed record RemoteCharacterGrowRequest(
+    [property: JsonPropertyName("enabled")] bool? Enabled = null);

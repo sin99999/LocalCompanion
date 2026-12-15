@@ -15,6 +15,7 @@ public sealed class RemoteDoorService : IRemoteDoorHandler, IAsyncDisposable
     private readonly VoicevoxClient _voicevoxClient;
     private readonly VoicevoxSettingsStore _voicevoxSettings;
     private readonly RuntimeHealthService _health;
+    private readonly AppAppearanceService _appearance;
     private readonly SemaphoreSlim _chatGate = new(1, 1);
     private readonly SemaphoreSlim _ttsGate = new(1, 1);
     private readonly object _hostGate = new();
@@ -28,13 +29,15 @@ public sealed class RemoteDoorService : IRemoteDoorHandler, IAsyncDisposable
         CharacterPresetService presets,
         VoicevoxClient voicevoxClient,
         VoicevoxSettingsStore voicevoxSettings,
-        RuntimeHealthService health)
+        RuntimeHealthService health,
+        AppAppearanceService appearance)
     {
         _chat = chat;
         _presets = presets;
         _voicevoxClient = voicevoxClient;
         _voicevoxSettings = voicevoxSettings;
         _health = health;
+        _appearance = appearance;
     }
 
     public bool IsRunning
@@ -368,6 +371,22 @@ public sealed class RemoteDoorService : IRemoteDoorHandler, IAsyncDisposable
         settings.SpeakerChosenByUser = true;
         _voicevoxSettings.Save(settings);
         return new RemoteVoicevoxSpeakersResponse(request.SpeakerId.Value, MapSpeakers(installed));
+    }
+
+    public Task<RemoteCharacterGrowResponse> GetCharacterGrowAsync(CancellationToken ct)
+    {
+        return Task.FromResult(new RemoteCharacterGrowResponse(_appearance.Current.CharacterSelfImproveEnabled));
+    }
+
+    public Task<RemoteCharacterGrowResponse> SetCharacterGrowAsync(
+        RemoteCharacterGrowRequest request,
+        CancellationToken ct)
+    {
+        if (request.Enabled is null)
+            throw new RemoteDoorException(400, "enabled is required.");
+
+        _appearance.SetCharacterSelfImproveEnabled(request.Enabled.Value);
+        return Task.FromResult(new RemoteCharacterGrowResponse(_appearance.Current.CharacterSelfImproveEnabled));
     }
 
     private void EnsureVoicevoxAllowed()

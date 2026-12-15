@@ -16,6 +16,8 @@ public interface IRemoteDoorHandler
     Task<byte[]> SynthesizeTtsAsync(RemoteTtsRequest request, CancellationToken ct);
     Task<RemoteVoicevoxSpeakersResponse> GetVoicevoxSpeakersAsync(CancellationToken ct);
     Task<RemoteVoicevoxSpeakersResponse> SetVoicevoxSpeakerAsync(RemoteVoicevoxSpeakerRequest request, CancellationToken ct);
+    Task<RemoteCharacterGrowResponse> GetCharacterGrowAsync(CancellationToken ct);
+    Task<RemoteCharacterGrowResponse> SetCharacterGrowAsync(RemoteCharacterGrowRequest request, CancellationToken ct);
 }
 
 /// <summary>
@@ -313,6 +315,27 @@ public sealed class RemoteHttpHost : IAsyncDisposable
 
                 var speakers = await _handler.SetVoicevoxSpeakerAsync(speakerReq, ct);
                 await WriteJsonAsync(stream, 200, speakers, ct);
+                return;
+            }
+
+            if (method == "GET" && path == "/api/remote/character-grow")
+            {
+                var grow = await _handler.GetCharacterGrowAsync(ct);
+                await WriteJsonAsync(stream, 200, grow, ct);
+                return;
+            }
+
+            if (method == "POST" && path == "/api/remote/character-grow")
+            {
+                var growReq = DeserializeBody<RemoteCharacterGrowRequest>(req.Body);
+                if (growReq?.Enabled is null)
+                {
+                    await WriteJsonErrorAsync(stream, 400, "enabled is required.", ct);
+                    return;
+                }
+
+                var grow = await _handler.SetCharacterGrowAsync(growReq, ct);
+                await WriteJsonAsync(stream, 200, grow, ct);
                 return;
             }
 
