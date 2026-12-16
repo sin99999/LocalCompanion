@@ -151,6 +151,23 @@ public sealed class ChatLatexHtmlTests
     }
 
     [Fact]
+    public void BuildArticleHtml_StoredEulerReply_DropsLeftoverDollars()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "fixtures", "euler-536.txt");
+        if (!File.Exists(path))
+            path = Path.GetFullPath(Path.Combine("fixtures", "euler-536.txt"));
+        var raw = File.ReadAllText(path);
+        var html = ChatConversationHtmlBuilder.BuildArticleHtml(
+            new ChatConversationHtmlBuilder.Line("Assistant", null, raw, true));
+        Assert.Contains("π", html, StringComparison.Ordinal);
+        Assert.Contains("<sup>iπ</sup>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("$$", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("\\pi", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("$1$", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("$0$", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ToBlockHtml_SectionTitleWithNestedBraces_KeepsFullTitle()
     {
         var html = ChatLatexHtml.ToBlockHtml(

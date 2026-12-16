@@ -140,7 +140,7 @@ public static partial class ChatLatexHtml
         if (string.IsNullOrWhiteSpace(expr))
             return string.Empty;
 
-        var t = Esc(expr.Trim());
+        var t = Esc(expr.Trim().Replace("$$", string.Empty).Replace("$", string.Empty));
         t = t.Replace("&amp;=", "=").Replace("&amp;", " ");
         t = t.Replace("\\\\", " ");
         t = TextCommandRegex().Replace(t, "$1");
@@ -319,6 +319,8 @@ public static partial class ChatLatexHtml
         if (inner.Contains('\\') || inner.Contains('^') || inner.Contains('_') || inner.Contains('='))
             return true;
         if (inner.Length <= 24 && LetterOnlyRegex().IsMatch(inner))
+            return true;
+        if (inner.Length <= 4 && inner.All(char.IsDigit))
             return true;
         return inner.Length <= 32 && inner.Any(char.IsLetter) && inner.All(ch =>
             char.IsLetterOrDigit(ch) || ch is ' ' or ',' or '(' or ')' or '[' or ']' or '.' or '+' or '-' or '/');
