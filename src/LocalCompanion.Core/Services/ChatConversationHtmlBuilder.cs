@@ -281,7 +281,8 @@ hr.chat-rule {
 .chat-diagram {
   margin: 0.6em 0;
   padding: 8px;
-  overflow-x: auto;
+  overflow: auto;
+  max-height: min(70vh, 720px);
   background: var(--chat-code-bg);
   border: 1px solid var(--chat-code-line);
   border-radius: 6px;

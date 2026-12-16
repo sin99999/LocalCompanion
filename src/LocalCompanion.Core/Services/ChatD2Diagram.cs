@@ -45,6 +45,7 @@ public static partial class ChatD2Diagram
         t = NodeBreakRegex().Replace(t, "\n$1");
         t = SubgraphNodeBreakRegex().Replace(t, "$1\n$2");
         t = DoubledTargetRegex().Replace(t, "$1$2\n");
+        t = ArrowJoinRegex().Replace(t, "$1 ");
         return t.Trim();
     }
 
@@ -60,11 +61,11 @@ public static partial class ChatD2Diagram
             .Select(r => graph.Nodes.Where(n => ranks[n.Id] == r).ToList())
             .ToList();
 
-        const int nodeW = 220;
-        const int nodeH = 52;
-        const int gapX = 24;
-        const int gapY = 36;
-        const int pad = 12;
+        const int nodeW = 228;
+        const int nodeH = 68;
+        const int gapX = 28;
+        const int gapY = 52;
+        const int pad = 16;
         var maxCols = Math.Max(1, byRank.Max(r => r.Count));
         var width = pad * 2 + maxCols * nodeW + Math.Max(0, maxCols - 1) * gapX;
         var height = pad * 2 + rankCount * nodeH + Math.Max(0, rankCount - 1) * gapY;
@@ -94,22 +95,16 @@ public static partial class ChatD2Diagram
             var y1 = a.Y + nodeH;
             var x2 = b.X + nodeW / 2;
             var y2 = b.Y;
-            sb.Append("<line x1=\"").Append(x1).Append("\" y1=\"").Append(y1)
-                .Append("\" x2=\"").Append(x2).Append("\" y2=\"").Append(y2)
-                .Append("\" stroke=\"currentColor\" stroke-width=\"1.6\"/>");
-        }
-
-        foreach (var edge in graph.Edges)
-        {
-            if (!positions.TryGetValue(edge.From, out var a) || !positions.TryGetValue(edge.To, out var b))
-                continue;
-
-            var x2 = b.X + nodeW / 2;
-            var y2 = b.Y;
+            var mid = (y1 + y2) / 2;
+            sb.Append("<path d=\"M").Append(x1).Append(' ').Append(y1)
+                .Append(" C").Append(x1).Append(' ').Append(mid)
+                .Append(' ').Append(x2).Append(' ').Append(mid)
+                .Append(' ').Append(x2).Append(' ').Append(y2)
+                .Append("\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\"/>");
             sb.Append("<polygon points=\"")
                 .Append(x2).Append(',').Append(y2).Append(' ')
-                .Append(x2 - 5).Append(',').Append(y2 - 8).Append(' ')
-                .Append(x2 + 5).Append(',').Append(y2 - 8)
+                .Append(x2 - 5).Append(',').Append(y2 - 9).Append(' ')
+                .Append(x2 + 5).Append(',').Append(y2 - 9)
                 .Append("\" fill=\"currentColor\"/>");
         }
 
@@ -118,10 +113,10 @@ public static partial class ChatD2Diagram
             if (!positions.TryGetValue(node.Id, out var p))
                 continue;
 
-            var fill = FillFor(node);
+            var fill = FillFor(node, graph);
             sb.Append("<rect x=\"").Append(p.X).Append("\" y=\"").Append(p.Y)
                 .Append("\" width=\"").Append(nodeW).Append("\" height=\"").Append(nodeH)
-                .Append("\" rx=\"8\" fill=\"").Append(fill)
+                .Append("\" rx=\"10\" fill=\"").Append(fill)
                 .Append("\" stroke=\"currentColor\" stroke-width=\"1.2\"/>");
             AppendLabel(sb, p.X + nodeW / 2, p.Y, node.Label);
         }
@@ -171,8 +166,7 @@ public static partial class ChatD2Diagram
                 continue;
             }
 
-            var node = NodeLineRegex().Match(line);
-            if (node.Success)
+            if (StandaloneNodeRegex().IsMatch(line))
                 ReadNodeToken(line, graph);
         }
 
@@ -229,8 +223,13 @@ public static partial class ChatD2Diagram
         return ranks;
     }
 
-    private static string FillFor(Node node)
+    private static string FillFor(Node node, Graph graph)
     {
+        if (!string.IsNullOrWhiteSpace(node.Style)
+            && graph.Styles.TryGetValue(node.Style, out var declared)
+            && declared.Length > 0)
+            return declared;
+
         if (!string.IsNullOrWhiteSpace(node.Style))
         {
             if (node.Style.Contains("root", StringComparison.OrdinalIgnoreCase))
@@ -249,7 +248,12 @@ public static partial class ChatD2Diagram
     private static void AppendLabel(StringBuilder sb, int cx, int y, string label)
     {
         var lines = WrapLabel(label);
-        var startY = lines.Count == 1 ? y + 31 : y + 22;
+        var startY = lines.Count switch
+        {
+            1 => y + 40,
+            2 => y + 32,
+            _ => y + 24,
+        };
         sb.Append("<text text-anchor=\"middle\" font-size=\"12\" fill=\"#1a1a1a\">");
         for (var i = 0; i < lines.Count; i++)
         {
@@ -263,11 +267,14 @@ public static partial class ChatD2Diagram
     private static List<string> WrapLabel(string label)
     {
         var t = label.Trim();
-        if (t.Length <= 16)
+        const int width = 18;
+        if (t.Length <= width)
             return [t];
-        if (t.Length <= 32)
-            return [t[..16], t[16..]];
-        return [t[..16], t[16..31] + "…"];
+        if (t.Length <= width * 2)
+            return [t[..width], t[width..]];
+        if (t.Length <= width * 3)
+            return [t[..width], t[width..(width * 2)], t[(width * 2)..]];
+        return [t[..width], t[width..(width * 2)], t[(width * 2)..(width * 3 - 1)] + "…"];
     }
 
     private static string Esc(string text) => WebUtility.HtmlEncode(text);
@@ -325,6 +332,9 @@ public static partial class ChatD2Diagram
     [GeneratedRegex(@"(-+>\s*)([A-Z]\d?)(?=[A-Z](?:\d)?\s*-+>)")]
     private static partial Regex DoubledTargetRegex();
 
+    [GeneratedRegex(@"(-+>)\s*\n\s*")]
+    private static partial Regex ArrowJoinRegex();
+
     [GeneratedRegex(@"(?<!\n)#(?=\s|-)")]
     private static partial Regex CommentBreakRegex();
 
@@ -337,9 +347,9 @@ public static partial class ChatD2Diagram
     [GeneratedRegex(@"^(.+?)\s*-+>\s*(.+)$")]
     private static partial Regex EdgeRegex();
 
-    [GeneratedRegex(@"^[A-Za-z][\w]*")]
-    private static partial Regex NodeLineRegex();
+    [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9_]*(?:\[[^\]]*\])?(?::::[\w]+)?\s*$")]
+    private static partial Regex StandaloneNodeRegex();
 
-    [GeneratedRegex(@"^([A-Za-z][\w]*)(?:\[""?([^\]""]*)""?\])?(?::::([\w]+))?")]
+    [GeneratedRegex(@"^([A-Za-z][A-Za-z0-9_]*)(?:\[""?([^\]""]*)""?\])?(?::::([\w]+))?")]
     private static partial Regex NodeTokenRegex();
 }
