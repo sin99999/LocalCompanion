@@ -17,6 +17,12 @@ public static partial class ChatRichContentParser
         {
             if (segment.IsCode)
             {
+                if (TrySpecialBlock(segment.Language, segment.Text, out var special))
+                {
+                    blocks.Add(special);
+                    continue;
+                }
+
                 if (ShouldParseFencedAsProse(segment.Language, segment.Text))
                 {
                     blocks.AddRange(ParseProseBlocks(segment.Text, sentenceBreaks));
@@ -31,7 +37,7 @@ public static partial class ChatRichContentParser
                 continue;
             }
 
-            blocks.AddRange(ParseProseBlocks(segment.Text, sentenceBreaks));
+            blocks.AddRange(ParseUnfenced(segment.Text, sentenceBreaks));
         }
 
         return blocks.Count > 0 ? blocks : Array.Empty<ChatDisplayBlock>();
@@ -44,7 +50,44 @@ public static partial class ChatRichContentParser
         "json", "xml", "html", "css", "yaml", "yml", "sql", "rust", "go",
         "java", "c", "cpp", "h", "lua", "ruby", "php", "kotlin", "swift",
         "dockerfile", "docker", "toml", "ini", "diff",
+        "d2", "latex", "tex", "math",
     };
+
+    private static IReadOnlyList<ChatDisplayBlock> ParseUnfenced(string? text, bool sentenceBreaks)
+    {
+        var blocks = new List<ChatDisplayBlock>();
+        foreach (var piece in ChatDiagramMathSplitter.Split(text))
+        {
+            if (piece.Kind == ChatDisplayBlockKind.Diagram || piece.Kind == ChatDisplayBlockKind.Math)
+            {
+                blocks.Add(new ChatDisplayBlock { Kind = piece.Kind, CodeText = piece.Text });
+                continue;
+            }
+
+            blocks.AddRange(ParseProseBlocks(piece.Text, sentenceBreaks));
+        }
+
+        return blocks;
+    }
+
+    private static bool TrySpecialBlock(string? language, string text, out ChatDisplayBlock block)
+    {
+        var unlabeled = string.IsNullOrWhiteSpace(language);
+        if (ChatD2Diagram.IsLanguage(language) || (unlabeled && ChatD2Diagram.LooksLike(text)))
+        {
+            block = new ChatDisplayBlock { Kind = ChatDisplayBlockKind.Diagram, CodeText = text };
+            return true;
+        }
+
+        if (ChatLatexHtml.IsLanguage(language) || (unlabeled && ChatLatexHtml.LooksLikeBlock(text)))
+        {
+            block = new ChatDisplayBlock { Kind = ChatDisplayBlockKind.Math, CodeText = text };
+            return true;
+        }
+
+        block = null!;
+        return false;
+    }
 
     private static bool ShouldParseFencedAsProse(string? language, string text)
     {

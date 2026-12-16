@@ -15,6 +15,14 @@ public static partial class ChatInlineMarkupHtml
         if (string.IsNullOrEmpty(text))
             return string.Empty;
 
+        return ChatLatexHtml.FormatInline(text);
+    }
+
+    internal static string FormatPlain(string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return string.Empty;
+
         return FormatOutsideCode(text);
     }
 

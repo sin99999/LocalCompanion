@@ -43,7 +43,7 @@ internal static class ChatSystemPromptTexts
               - 返答本文では、句点（。！？）のたびに必ず改行を入れる。1行に複数文を続けない
               - 2〜3文ごとに空行を1つ入れ、段落に分けてください
               - 長い説明は箇条書きや短い見出しを使う
-              - コード例は ```言語 で囲み、#include などの # を省略しない。各行は適切に改行する
+              - コード・図・数式は ```言語 で囲み、各行は改行する。数式は $ か $$ で囲む
               - キャラクターの口調・人格は保ちつつ、壁のような長文1塊は禁止
               """.Trim()
             : """
@@ -51,7 +51,7 @@ internal static class ChatSystemPromptTexts
               - After each sentence-ending punctuation (. ! ?), start a new line. Do not put multiple sentences on one line.
               - Insert one blank line every 2–3 sentences to form paragraphs.
               - Use bullet lists or short headings for long explanations.
-              - Wrap code samples in ```language fences; keep #include and similar tokens intact, with normal line breaks.
+              - Wrap code, diagrams, and formulas in ```language fences, with normal line breaks. Wrap formulas in $ or $$.
               - Keep the character's voice, but avoid a single wall of text.
               """.Trim();
 

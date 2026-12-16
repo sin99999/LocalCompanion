@@ -8,6 +8,8 @@ public enum ChatDisplayBlockKind
     Code,
     Heading,
     Rule,
+    Diagram,
+    Math,
 }
 
 public sealed class ChatDisplayBlock

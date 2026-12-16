@@ -278,6 +278,45 @@ hr.chat-rule {
   margin: 0.8em 0;
   height: 0;
 }
+.chat-diagram {
+  margin: 0.6em 0;
+  padding: 8px;
+  overflow-x: auto;
+  background: var(--chat-code-bg);
+  border: 1px solid var(--chat-code-line);
+  border-radius: 6px;
+}
+.chat-diagram svg.chat-d2 {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  color: var(--chat-fg);
+}
+.chat-math-block,
+.chat-math,
+.chat-math-inline {
+  font-family: "Cambria Math", "Times New Roman", serif;
+}
+.chat-math {
+  margin: 0.5em 0;
+  text-align: center;
+  font-size: 1.15em;
+}
+.chat-math-inline { font-size: 1.05em; }
+.chat-math var,
+.chat-math-inline var { font-style: italic; }
+.chat-frac {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: middle;
+  margin: 0 0.15em;
+}
+.chat-frac > span:first-child {
+  border-bottom: 1px solid currentColor;
+  padding: 0 0.2em;
+}
+.chat-math-item { margin: 0.15em 0; }
 </style>
 <script>
 function lcApplyHostChrome() {
@@ -547,6 +586,8 @@ document.getElementById('log').addEventListener('click', function (ev) {
 
     private static bool IsClosedTail(ChatDisplayBlock block) =>
         block.Kind == ChatDisplayBlockKind.Code
+        || block.Kind == ChatDisplayBlockKind.Diagram
+        || block.Kind == ChatDisplayBlockKind.Math
         || block.Kind == ChatDisplayBlockKind.Rule
         || (block.Kind == ChatDisplayBlockKind.Table && block.TableRows.Count >= 1);
 
@@ -593,6 +634,8 @@ document.getElementById('log').addEventListener('click', function (ev) {
                     lines.Add("| " + string.Join(" | ", row) + " |");
                 return string.Join('\n', lines);
             case ChatDisplayBlockKind.Code:
+            case ChatDisplayBlockKind.Diagram:
+            case ChatDisplayBlockKind.Math:
                 return block.CodeText;
             case ChatDisplayBlockKind.Heading:
                 return block.HeadingText;
@@ -655,6 +698,20 @@ document.getElementById('log').addEventListener('click', function (ev) {
                     .Append("<pre class=\"chat-code\">")
                     .Append(Esc(block.CodeText))
                     .Append("</pre></div>");
+                break;
+            case ChatDisplayBlockKind.Diagram:
+                var svg = ChatD2Diagram.ToSvg(block.CodeText);
+                if (svg.Length == 0)
+                {
+                    sb.Append("<pre class=\"chat-code\">").Append(Esc(block.CodeText)).Append("</pre>");
+                }
+                else
+                {
+                    sb.Append("<div class=\"chat-diagram\">").Append(svg).Append("</div>");
+                }
+                break;
+            case ChatDisplayBlockKind.Math:
+                sb.Append(ChatLatexHtml.ToBlockHtml(block.CodeText));
                 break;
         }
     }
