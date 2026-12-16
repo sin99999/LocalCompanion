@@ -32,6 +32,7 @@
     <Content Include="fixtures\schrodinger-534.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="fixtures\euler-536.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="fixtures\naze-d2-548.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="fixtures\naze-d2-556.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

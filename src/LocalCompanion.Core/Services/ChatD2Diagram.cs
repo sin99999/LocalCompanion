@@ -175,7 +175,38 @@ public static partial class ChatD2Diagram
                 ReadNodeToken(line, graph);
         }
 
+        MergeUnlabeledSuffixIds(graph);
         return graph;
+    }
+
+    private static void MergeUnlabeledSuffixIds(Graph graph)
+    {
+        var unlabeled = graph.Nodes
+            .Where(node => string.Equals(node.Label, node.Id, StringComparison.Ordinal))
+            .ToList();
+        foreach (var shortNode in unlabeled)
+        {
+            var matches = graph.Nodes
+                .Where(node =>
+                    !string.Equals(node.Id, shortNode.Id, StringComparison.Ordinal)
+                    && node.Id.EndsWith(shortNode.Id, StringComparison.Ordinal)
+                    && !string.Equals(node.Label, node.Id, StringComparison.Ordinal))
+                .ToList();
+            if (matches.Count != 1)
+                continue;
+
+            var keep = matches[0].Id;
+            for (var i = 0; i < graph.Edges.Count; i++)
+            {
+                var edge = graph.Edges[i];
+                var from = string.Equals(edge.From, shortNode.Id, StringComparison.Ordinal) ? keep : edge.From;
+                var to = string.Equals(edge.To, shortNode.Id, StringComparison.Ordinal) ? keep : edge.To;
+                graph.Edges[i] = new Edge(from, to);
+            }
+
+            graph.Nodes.Remove(shortNode);
+            graph.Index.Remove(shortNode.Id);
+        }
     }
 
     private static string ReadNodeToken(string token, Graph graph)

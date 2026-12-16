@@ -290,6 +290,27 @@ public sealed class ChatConversationHtmlBuilderTests
         Assert.Contains("工場での稼働率が上がらない", html, StringComparison.Ordinal);
         Assert.Contains("それはなぜ", html, StringComparison.Ordinal);
         Assert.DoesNotContain(">T</tspan>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain(">A</tspan>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("TDA[工場での稼働率が上がらない]", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BuildArticleHtml_StoredNazeD2Restart_DoesNotShowBareA()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "fixtures", "naze-d2-556.txt");
+        if (!File.Exists(path))
+            path = Path.GetFullPath(Path.Combine("fixtures", "naze-d2-556.txt"));
+        var raw = File.ReadAllText(path);
+        var html = ChatConversationHtmlBuilder.BuildArticleHtml(
+            new ChatConversationHtmlBuilder.Line("Assistant", null, raw, true));
+        Assert.Contains("chat-diagram", html, StringComparison.Ordinal);
+        Assert.Contains("chat-d2", html, StringComparison.Ordinal);
+        Assert.Contains("工場での稼働率が上がらない", html, StringComparison.Ordinal);
+        Assert.Contains("金型の組み替え", html, StringComparison.Ordinal);
+        Assert.Contains("トラブル対応", html, StringComparison.Ordinal);
+        Assert.Contains("日報処理", html, StringComparison.Ordinal);
+        Assert.Contains("メンテナンスにかかる時間", html, StringComparison.Ordinal);
+        Assert.DoesNotContain(">A</tspan>", html, StringComparison.Ordinal);
         Assert.DoesNotContain("TDA[工場での稼働率が上がらない]", html, StringComparison.Ordinal);
     }
 
