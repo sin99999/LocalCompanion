@@ -24,6 +24,8 @@ public static partial class ChatLatexHtml
         var t = Repair(text);
         return t.Contains("\\documentclass", StringComparison.Ordinal)
                || t.Contains("\\begin{document}", StringComparison.Ordinal)
+               || t.Contains("\\usepackage", StringComparison.Ordinal)
+               || t.Contains("\\subsection", StringComparison.Ordinal)
                || DisplayMathRegex().IsMatch(t)
                || BracketMathRegex().IsMatch(t);
     }
@@ -34,8 +36,12 @@ public static partial class ChatLatexHtml
             return string.Empty;
 
         var t = text.Replace("\r\n", "\n").Replace('\r', '\n');
+        t = t.Replace("\\\\[", "\\[").Replace("\\\\]", "\\]");
+        t = MissingSlashRegex().Replace(t, "\\$1{");
+        t = CommandBreakRegex().Replace(t, "\n");
         t = CommandBraceRegex().Replace(t, "\\$1{");
         t = BraceSpaceRegex().Replace(t, "{$1}");
+        t = LineCommentRegex().Replace(t, string.Empty);
         return t.Trim();
     }
 
@@ -56,41 +62,39 @@ public static partial class ChatLatexHtml
         }
 
         body = PreambleRegex().Replace(body, string.Empty);
+        body = LabelRegex().Replace(body, string.Empty);
         var sb = new StringBuilder();
         sb.Append("<div class=\"chat-math-block\">");
 
         var index = 0;
-        foreach (Match match in BlockPieceRegex().Matches(body))
+        while (index < body.Length)
         {
-            if (match.Index > index)
-                AppendProse(sb, body[index..match.Index]);
+            if (!TryNextPiece(body, index, out var piece))
+                break;
 
-            if (match.Groups["sec"].Success)
+            if (piece.Start > index)
+                AppendProse(sb, body[index..piece.Start]);
+
+            switch (piece.Kind)
             {
-                sb.Append("<p class=\"chat-heading lv2\">")
-                    .Append(Esc(match.Groups["sec"].Value.Trim()))
-                    .Append("</p>");
-            }
-            else if (match.Groups["item"].Success)
-            {
-                sb.Append("<p class=\"chat-math-item\">・ ")
-                    .Append(FormatInline(match.Groups["item"].Value.Trim()))
-                    .Append("</p>");
-            }
-            else if (match.Groups["display"].Success)
-            {
-                sb.Append("<div class=\"chat-math\">")
-                    .Append(ToMathHtml(match.Groups["display"].Value))
-                    .Append("</div>");
-            }
-            else if (match.Groups["bracket"].Success)
-            {
-                sb.Append("<div class=\"chat-math\">")
-                    .Append(ToMathHtml(match.Groups["bracket"].Value))
-                    .Append("</div>");
+                case PieceKind.Heading:
+                    sb.Append("<p class=\"chat-heading lv2\">")
+                        .Append(FormatInline(piece.Text.Trim()))
+                        .Append("</p>");
+                    break;
+                case PieceKind.Item:
+                    sb.Append("<p class=\"chat-math-item\">・ ")
+                        .Append(FormatInline(piece.Text.Trim()))
+                        .Append("</p>");
+                    break;
+                default:
+                    sb.Append("<div class=\"chat-math\">")
+                        .Append(ToMathHtml(piece.Text))
+                        .Append("</div>");
+                    break;
             }
 
-            index = match.Index + match.Length;
+            index = piece.End;
         }
 
         if (index < body.Length)
@@ -123,10 +127,10 @@ public static partial class ChatLatexHtml
         }
 
         if (index == 0)
-            return ChatInlineMarkupHtml.FormatPlain(text);
+            return LeftoverInline(text);
 
         if (index < text.Length)
-            sb.Append(ChatInlineMarkupHtml.FormatPlain(text[index..]));
+            sb.Append(LeftoverInline(text[index..]));
 
         return sb.ToString();
     }
@@ -137,17 +141,30 @@ public static partial class ChatLatexHtml
             return string.Empty;
 
         var t = Esc(expr.Trim());
+        t = t.Replace("&amp;=", "=").Replace("&amp;", " ");
+        t = t.Replace("\\\\", " ");
         t = TextCommandRegex().Replace(t, "$1");
+        t = UnwrapCommands(t);
         t = t.Replace("\\,", " ").Replace("\\;", " ").Replace("\\!", string.Empty);
         t = t.Replace("\\left", string.Empty).Replace("\\right", string.Empty);
         t = GreekAndOps(t);
-        t = FracRegex().Replace(t, m =>
-            "<span class=\"chat-frac\"><span>" + ToMathHtml(m.Groups[1].Value)
-            + "</span><span>" + ToMathHtml(m.Groups[2].Value) + "</span></span>");
+        t = ReplaceSqrt(t);
+        t = ReplaceFrac(t);
+        t = t.Replace("\\int", "∫").Replace("\\sum", "∑").Replace("\\prod", "∏");
+        t = t.Replace("\\{", "{").Replace("\\}", "}");
         t = SuperRegex().Replace(t, m => "<sup>" + StripBraces(m.Groups[1].Value) + "</sup>");
         t = SubRegex().Replace(t, m => "<sub>" + StripBraces(m.Groups[1].Value) + "</sub>");
-        t = LetterRegex().Replace(t, "<var>$1</var>");
-        return t;
+        t = LeftoverCommandRegex().Replace(t, string.Empty);
+        t = t.Replace("{", string.Empty).Replace("}", string.Empty);
+        return WrapBareLetters(t);
+    }
+
+    private static string LeftoverInline(string text)
+    {
+        if (!text.Contains('\\', StringComparison.Ordinal))
+            return ChatInlineMarkupHtml.FormatPlain(text);
+        var pretty = ToMathHtml(text);
+        return pretty.Length == 0 ? ChatInlineMarkupHtml.FormatPlain(text) : pretty;
     }
 
     private static void AppendProse(StringBuilder sb, string text)
@@ -159,10 +176,136 @@ public static partial class ChatLatexHtml
         foreach (var line in trimmed.Split('\n'))
         {
             var row = line.Trim();
-            if (row.Length == 0 || row.StartsWith('\\'))
+            if (row.Length == 0)
+                continue;
+            if (row.StartsWith('\\') && !row.StartsWith("\\[", StringComparison.Ordinal)
+                && !row.StartsWith("\\(", StringComparison.Ordinal)
+                && !row.Contains('$'))
                 continue;
             sb.Append("<p>").Append(FormatInline(row)).Append("</p>");
         }
+    }
+
+    private static bool TryNextPiece(string body, int from, out Piece piece)
+    {
+        piece = default;
+        Piece? best = null;
+
+        void Consider(Piece? candidate)
+        {
+            if (candidate is null)
+                return;
+            if (best is null || candidate.Value.Start < best.Value.Start)
+                best = candidate;
+        }
+
+        var heading = HeadingRegex().Match(body, from);
+        if (heading.Success && TryReadBrace(body, heading.Index + heading.Length - 1, out var title, out var headingEnd))
+            Consider(new Piece(heading.Index, headingEnd + 1, PieceKind.Heading, title));
+
+        var item = ItemRegex().Match(body, from);
+        if (item.Success)
+            Consider(new Piece(item.Index, item.Index + item.Length, PieceKind.Item, item.Groups[1].Value));
+
+        var display = DisplayMathRegex().Match(body, from);
+        if (display.Success)
+            Consider(new Piece(display.Index, display.Index + display.Length, PieceKind.Math, display.Groups[1].Value));
+
+        var bracket = BracketMathRegex().Match(body, from);
+        if (bracket.Success)
+            Consider(new Piece(bracket.Index, bracket.Index + bracket.Length, PieceKind.Math, bracket.Groups[1].Value));
+
+        var equation = EquationRegex().Match(body, from);
+        if (equation.Success)
+            Consider(new Piece(equation.Index, equation.Index + equation.Length, PieceKind.Math, equation.Groups[1].Value));
+
+        if (best is null)
+            return false;
+
+        piece = best.Value;
+        return true;
+    }
+
+    private static string UnwrapCommands(string text)
+    {
+        var t = text;
+        for (var i = 0; i < 6; i++)
+        {
+            var next = WrapCommandRegex().Replace(t, "$1");
+            if (next == t)
+                return t;
+            t = next;
+        }
+
+        return t;
+    }
+
+    private static string ReplaceFrac(string text)
+    {
+        var t = text;
+        for (var n = 0; n < 8; n++)
+        {
+            var at = t.IndexOf("\\frac", StringComparison.Ordinal);
+            if (at < 0)
+                return t;
+            if (!TryReadBrace(t, at + 5, out var num, out var numEnd))
+                return t;
+            if (!TryReadBrace(t, numEnd + 1, out var den, out var denEnd))
+                return t;
+            t = t[..at]
+                + "<span class=\"chat-frac\"><span>" + ToMathHtml(num)
+                + "</span><span>" + ToMathHtml(den) + "</span></span>"
+                + t[(denEnd + 1)..];
+        }
+
+        return t;
+    }
+
+    private static string ReplaceSqrt(string text)
+    {
+        var t = text;
+        for (var n = 0; n < 8; n++)
+        {
+            var at = t.IndexOf("\\sqrt", StringComparison.Ordinal);
+            if (at < 0)
+                return t;
+            if (!TryReadBrace(t, at + 5, out var inner, out var end))
+                return t;
+            t = t[..at] + "√(" + ToMathHtml(inner) + ")" + t[(end + 1)..];
+        }
+
+        return t;
+    }
+
+    private static bool TryReadBrace(string text, int from, out string inner, out int end)
+    {
+        inner = string.Empty;
+        end = -1;
+        var i = from;
+        while (i < text.Length && text[i] != '{')
+            i++;
+        if (i >= text.Length || text[i] != '{')
+            return false;
+
+        var depth = 0;
+        var start = i + 1;
+        for (; i < text.Length; i++)
+        {
+            if (text[i] == '{')
+                depth++;
+            else if (text[i] == '}')
+            {
+                depth--;
+                if (depth == 0)
+                {
+                    inner = text[start..i];
+                    end = i;
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private static string StripEnvironments(string text) =>
@@ -174,7 +317,10 @@ public static partial class ChatLatexHtml
             return false;
         if (inner.Contains('\\') || inner.Contains('^') || inner.Contains('_') || inner.Contains('='))
             return true;
-        return inner.Length <= 24 && LetterOnlyRegex().IsMatch(inner);
+        if (inner.Length <= 24 && LetterOnlyRegex().IsMatch(inner))
+            return true;
+        return inner.Length <= 32 && inner.Any(char.IsLetter) && inner.All(ch =>
+            char.IsLetterOrDigit(ch) || ch is ' ' or ',' or '(' or ')' or '[' or ']' or '.' or '+' or '-' or '/');
     }
 
     private static string GreekAndOps(string text)
@@ -182,11 +328,17 @@ public static partial class ChatLatexHtml
         var map = new (string Key, string Value)[]
         {
             ("\\alpha", "α"), ("\\beta", "β"), ("\\gamma", "γ"), ("\\delta", "δ"),
-            ("\\theta", "θ"), ("\\lambda", "λ"), ("\\mu", "μ"), ("\\pi", "π"),
-            ("\\sigma", "σ"), ("\\phi", "φ"), ("\\omega", "ω"),
+            ("\\epsilon", "ε"), ("\\varepsilon", "ε"), ("\\zeta", "ζ"), ("\\eta", "η"),
+            ("\\theta", "θ"), ("\\lambda", "λ"), ("\\mu", "μ"), ("\\xi", "ξ"),
+            ("\\pi", "π"), ("\\rho", "ρ"), ("\\sigma", "σ"), ("\\tau", "τ"),
+            ("\\phi", "φ"), ("\\chi", "χ"), ("\\psi", "ψ"), ("\\omega", "ω"),
+            ("\\Gamma", "Γ"), ("\\Delta", "Δ"), ("\\Theta", "Θ"), ("\\Lambda", "Λ"),
+            ("\\Xi", "Ξ"), ("\\Pi", "Π"), ("\\Sigma", "Σ"), ("\\Phi", "Φ"),
+            ("\\Psi", "Ψ"), ("\\Omega", "Ω"),
             ("\\times", "×"), ("\\cdot", "·"), ("\\pm", "±"), ("\\leq", "≦"),
             ("\\geq", "≧"), ("\\neq", "≠"), ("\\approx", "≒"), ("\\infty", "∞"),
-            ("\\rightarrow", "→"), ("\\to", "→"),
+            ("\\rightarrow", "→"), ("\\to", "→"), ("\\dots", "…"), ("\\ldots", "…"),
+            ("\\langle", "⟨"), ("\\rangle", "⟩"), ("\\partial", "∂"),
         };
 
         foreach (var (key, value) in map)
@@ -208,9 +360,48 @@ public static partial class ChatLatexHtml
         return string.Empty;
     }
 
+    private static string WrapBareLetters(string text)
+    {
+        var sb = new StringBuilder(text.Length + 16);
+        var inMarkup = false;
+        var depth = 0;
+        for (var i = 0; i < text.Length; i++)
+        {
+            var ch = text[i];
+            if (ch == '<')
+            {
+                inMarkup = true;
+                if (i + 1 < text.Length && text[i + 1] == '/')
+                    depth = Math.Max(0, depth - 1);
+                else
+                    depth++;
+            }
+
+            if (!inMarkup && depth == 0 && char.IsAsciiLetter(ch)
+                && (i == 0 || !char.IsAsciiLetter(text[i - 1]))
+                && (i + 1 == text.Length || !char.IsAsciiLetter(text[i + 1])))
+            {
+                sb.Append("<var>").Append(ch).Append("</var>");
+            }
+            else
+            {
+                sb.Append(ch);
+            }
+
+            if (ch == '>')
+                inMarkup = false;
+        }
+
+        return sb.ToString();
+    }
+
     private static string Esc(string text) => WebUtility.HtmlEncode(text);
 
-    [GeneratedRegex(@"\\(documentclass|usepackage|section\*?|begin|end|item|text|mathrm)\s*\{")]
+    private enum PieceKind { Heading, Item, Math }
+
+    private readonly record struct Piece(int Start, int End, PieceKind Kind, string Text);
+
+    [GeneratedRegex(@"\\(documentclass|usepackage|section\*?|subsection\*?|subsubsection\*?|begin|end|item|text|mathrm|label|title|author|date|geometry)\s*\{")]
     private static partial Regex CommandBraceRegex();
 
     [GeneratedRegex(@"\{\s*([^{}]*?)\s*\}")]
@@ -219,26 +410,44 @@ public static partial class ChatLatexHtml
     [GeneratedRegex(@"\$\$([\s\S]+?)\$\$")]
     private static partial Regex DisplayMathRegex();
 
-    [GeneratedRegex(@"\\\[([\s\S]+?)\\\]")]
+    [GeneratedRegex(@"\\\[([\s\S]+?)(?:\\\]|\\\\(?=[\p{IsHiragana}\p{IsKatakana}\p{IsCJKUnifiedIdeographs}]|$))")]
     private static partial Regex BracketMathRegex();
 
-    [GeneratedRegex(@"\\(?:documentclass|usepackage)\{[^}]*\}")]
+    [GeneratedRegex(@"\\(?:documentclass|usepackage|geometry|title|author|date)(?:\[[^]]*])?\{[^}]*\}|\\maketitle\b")]
     private static partial Regex PreambleRegex();
 
-    [GeneratedRegex(@"\\section\*?\{(?<sec>[^}]*)\}|\\item\s+(?<item>[^\n\\]+)|\$\$(?<display>[\s\S]+?)\$\$|\\\[(?<bracket>[\s\S]+?)\\\]")]
-    private static partial Regex BlockPieceRegex();
+    [GeneratedRegex(@"(?<!\\)(?=\\(?:documentclass|usepackage|geometry|title|author|date|maketitle|begin|end|section\*?|subsection\*?|subsubsection\*?|item|label|\[))")]
+    private static partial Regex CommandBreakRegex();
+
+    [GeneratedRegex(@"(?<!\\)\b(documentclass|usepackage|begin|end|section\*?|subsection\*?|subsubsection\*?)\s*\{")]
+    private static partial Regex MissingSlashRegex();
+
+    [GeneratedRegex(@"(?m)(?<!\\)%.*$")]
+    private static partial Regex LineCommentRegex();
+
+    [GeneratedRegex(@"\\label\{[^}]*\}")]
+    private static partial Regex LabelRegex();
+
+    [GeneratedRegex(@"\\(?:section|subsection|subsubsection)\*?\{")]
+    private static partial Regex HeadingRegex();
+
+    [GeneratedRegex(@"\\item\s+([^\n\\]+)")]
+    private static partial Regex ItemRegex();
+
+    [GeneratedRegex(@"\\begin\{(?:equation|align)\*?\}([\s\S]*?)\\end\{(?:equation|align)\*?\}")]
+    private static partial Regex EquationRegex();
 
     [GeneratedRegex(@"\\(?:begin|end)\{[^}]+\}")]
     private static partial Regex EnvRegex();
 
-    [GeneratedRegex(@"\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|(?<!\$)\$(?!\$)([^$\n]+?)\$(?!\$)")]
+    [GeneratedRegex(@"\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)(?:\\\]|\\\\(?=[\p{IsHiragana}\p{IsKatakana}\p{IsCJKUnifiedIdeographs}]|$))|\\\(([\s\S]+?)\\\)|(?<!\$)\$(?!\$)([^$\n]+?)\$(?!\$)")]
     private static partial Regex InlineMathRegex();
 
-    [GeneratedRegex(@"\\(?:text|mathrm)\{([^}]*)\}")]
+    [GeneratedRegex(@"\\(?:text|mathrm|mathbf|mathit|operatorname)\{([^{}]*)\}")]
     private static partial Regex TextCommandRegex();
 
-    [GeneratedRegex(@"\\frac\{([^{}]+)\}\{([^{}]+)\}")]
-    private static partial Regex FracRegex();
+    [GeneratedRegex(@"\\(?:mathbb|mathfrak|mathcal|mathrm|mathbf|mathit|dot|hat|tilde|bar|vec)\{([^{}]*)\}")]
+    private static partial Regex WrapCommandRegex();
 
     [GeneratedRegex(@"\^(\{[^{}]+\}|[A-Za-z0-9])")]
     private static partial Regex SuperRegex();
@@ -246,8 +455,8 @@ public static partial class ChatLatexHtml
     [GeneratedRegex(@"_(\{[^{}]+\}|[A-Za-z0-9])")]
     private static partial Regex SubRegex();
 
-    [GeneratedRegex(@"(?<![A-Za-z])([A-Za-z])(?![A-Za-z])")]
-    private static partial Regex LetterRegex();
+    [GeneratedRegex(@"\\[A-Za-z]+")]
+    private static partial Regex LeftoverCommandRegex();
 
     [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9]*$")]
     private static partial Regex LetterOnlyRegex();
