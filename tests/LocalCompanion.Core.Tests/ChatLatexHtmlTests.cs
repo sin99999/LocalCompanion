@@ -115,6 +115,42 @@ public sealed class ChatLatexHtmlTests
     }
 
     [Fact]
+    public void BuildArticleHtml_JammedSchrodingerFence_KeepsHbarAndLaplacian()
+    {
+        var raw =
+            "難しい数式です。```latex\\documentclass{article}\\begin{document}\\section*{時間依存シュレーディンガー方程式 (Time-Dependent Schrödinger Equation: TDSE)}\\\\[ i\\hbar \\frac{\\partial}{\\partial t} \\Psi(\\mathbf{r}, t) = \\hat{H} \\Psi(\\mathbf{r},t) \\\\この式の各要素は以下のように意味を持ちます。\\subsubsection*{項の定義}・$\\Psi(\\mathbf{r}, t)$: 波関数です。\\\\・$i$:虚数単位 ($\\sqrt{-1}$)です。\\\\・$\\hbar$: ディラック定数です。$$\\hat{H} = \\hat{T} + V$$\\\\[ \\hat{T} = -\\frac{\\hbar^2}{2m} \\nabla^2 \\\\ここで $m$ は粒子の質量、$ \\nabla^2$ はラプラシアン演算子です。```";
+        var html = ChatConversationHtmlBuilder.BuildArticleHtml(
+            new ChatConversationHtmlBuilder.Line("Assistant", null, raw, true));
+        AssertSchrodingerHtml(html);
+    }
+
+    [Fact]
+    public void BuildArticleHtml_StoredSchrodingerReply_KeepsHbarAndLaplacian()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "fixtures", "schrodinger-534.txt");
+        if (!File.Exists(path))
+            path = Path.GetFullPath(Path.Combine("fixtures", "schrodinger-534.txt"));
+        var raw = File.ReadAllText(path);
+        var html = ChatConversationHtmlBuilder.BuildArticleHtml(
+            new ChatConversationHtmlBuilder.Line("Assistant", null, raw, true));
+        AssertSchrodingerHtml(html);
+        Assert.Contains("量子系において", html, StringComparison.Ordinal);
+        Assert.Contains("ディラック定数", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("\\Psi", html, StringComparison.Ordinal);
+    }
+
+    private static void AssertSchrodingerHtml(string html)
+    {
+        Assert.Contains("ℏ", html, StringComparison.Ordinal);
+        Assert.Contains("∇", html, StringComparison.Ordinal);
+        Assert.Contains("∂", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("\\hbar", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("\\nabla", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("-<span class=\"chat-frac\"><span><sup>2</sup>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("\\\\・", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ToBlockHtml_SectionTitleWithNestedBraces_KeepsFullTitle()
     {
         var html = ChatLatexHtml.ToBlockHtml(

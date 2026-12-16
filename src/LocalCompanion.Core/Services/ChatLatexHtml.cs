@@ -118,7 +118,7 @@ public static partial class ChatLatexHtml
                 continue;
 
             if (match.Index > index)
-                sb.Append(ChatInlineMarkupHtml.FormatPlain(text[index..match.Index]));
+                sb.Append(LeftoverInline(text[index..match.Index]));
 
             sb.Append("<span class=\"chat-math-inline\">")
                 .Append(ToMathHtml(inner))
@@ -145,7 +145,8 @@ public static partial class ChatLatexHtml
         t = t.Replace("\\\\", " ");
         t = TextCommandRegex().Replace(t, "$1");
         t = UnwrapCommands(t);
-        t = t.Replace("\\,", " ").Replace("\\;", " ").Replace("\\!", string.Empty);
+        t = t.Replace("\\,", " ").Replace("\\;", " ").Replace("\\:", " ").Replace("\\!", string.Empty);
+        t = t.Replace("\\qquad", " ").Replace("\\quad", " ");
         t = t.Replace("\\left", string.Empty).Replace("\\right", string.Empty);
         t = GreekAndOps(t);
         t = ReplaceSqrt(t);
@@ -169,7 +170,7 @@ public static partial class ChatLatexHtml
 
     private static void AppendProse(StringBuilder sb, string text)
     {
-        var trimmed = StripEnvironments(text).Trim();
+        var trimmed = StripEnvironments(text).Replace("\\\\", "\n").Trim();
         if (trimmed.Length == 0)
             return;
 
@@ -339,6 +340,7 @@ public static partial class ChatLatexHtml
             ("\\geq", "≧"), ("\\neq", "≠"), ("\\approx", "≒"), ("\\infty", "∞"),
             ("\\rightarrow", "→"), ("\\to", "→"), ("\\dots", "…"), ("\\ldots", "…"),
             ("\\langle", "⟨"), ("\\rangle", "⟩"), ("\\partial", "∂"),
+            ("\\hbar", "ℏ"), ("\\nabla", "∇"), ("\\ell", "ℓ"),
         };
 
         foreach (var (key, value) in map)
