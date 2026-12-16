@@ -35,12 +35,17 @@ public static partial class ChatD2Diagram
             return string.Empty;
 
         var t = text.Replace("\r\n", "\n").Replace('\r', '\n');
+        if (t.StartsWith("graph ", StringComparison.OrdinalIgnoreCase))
+            t = t[6..];
+        t = StatementBreakRegex().Replace(t, ";\n");
         t = StyleBreakRegex().Replace(t, "\nstyle ");
         t = SubgraphBreakRegex().Replace(t, "\nsubgraph ");
         t = CommentBreakRegex().Replace(t, "\n#");
         t = AfterBracketBreakRegex().Replace(t, "$1\n");
+        t = AfterBraceBreakRegex().Replace(t, "$1\n");
         t = AfterClassBreakRegex().Replace(t, "$1\n");
         t = EndBreakRegex().Replace(t, "\nend\n");
+        t = HexNodeBreakRegex().Replace(t, "$1\n");
         t = NodeDeclBreakRegex().Replace(t, "\n$1");
         t = NodeBreakRegex().Replace(t, "\n$1");
         t = SubgraphNodeBreakRegex().Replace(t, "$1\n$2");
@@ -180,8 +185,10 @@ public static partial class ChatD2Diagram
             return string.Empty;
 
         var id = match.Groups[1].Value;
-        var label = match.Groups[2].Success ? match.Groups[2].Value : id;
-        var style = match.Groups[3].Success ? match.Groups[3].Value : string.Empty;
+        var label = match.Groups[2].Success ? match.Groups[2].Value
+            : match.Groups[3].Success ? match.Groups[3].Value
+            : id;
+        var style = match.Groups[4].Success ? match.Groups[4].Value : string.Empty;
         if (!graph.Index.TryGetValue(id, out var node))
         {
             node = new Node(id, label, style);
@@ -302,8 +309,11 @@ public static partial class ChatD2Diagram
     [GeneratedRegex(@"\bstyle\s+\w+", RegexOptions.IgnoreCase)]
     private static partial Regex StyleRegex();
 
-    [GeneratedRegex(@"\b[A-Za-z][\w]*\s*\[")]
+    [GeneratedRegex(@"\b[A-Za-z][\w]*\s*[\[{]")]
     private static partial Regex NodeDeclRegex();
+
+    [GeneratedRegex(@";(?=\s*[A-Za-z])")]
+    private static partial Regex StatementBreakRegex();
 
     [GeneratedRegex(@"(?<!\n)style\s+", RegexOptions.IgnoreCase)]
     private static partial Regex StyleBreakRegex();
@@ -320,7 +330,13 @@ public static partial class ChatD2Diagram
     [GeneratedRegex(@"(\[[^\]]*\])(?=[A-Za-z#])")]
     private static partial Regex AfterBracketBreakRegex();
 
-    [GeneratedRegex(@"(?<=[^\s\n])([A-Za-z][\w]*\[)")]
+    [GeneratedRegex(@"(\{[^}]*\})(?=[A-Za-z#])")]
+    private static partial Regex AfterBraceBreakRegex();
+
+    [GeneratedRegex(@"(#[0-9A-Fa-f]{3,8})(?=[A-Za-z][\w]*\[)")]
+    private static partial Regex HexNodeBreakRegex();
+
+    [GeneratedRegex(@"(?<![\w])([A-Za-z][\w]*\[)")]
     private static partial Regex NodeDeclBreakRegex();
 
     [GeneratedRegex(@"(?<![\n\w])([A-Za-z][\w]*(?:\[[^\]]*])?(?::::[\w]+)?)(?=\s*-+>)")]
@@ -347,9 +363,9 @@ public static partial class ChatD2Diagram
     [GeneratedRegex(@"^(.+?)\s*-+>\s*(.+)$")]
     private static partial Regex EdgeRegex();
 
-    [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9_]*(?:\[[^\]]*\])?(?::::[\w]+)?\s*$")]
+    [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9_]*(?:\[[^\]]*]|\{[^}]*\})?(?::::[\w]+)?\s*$")]
     private static partial Regex StandaloneNodeRegex();
 
-    [GeneratedRegex(@"^([A-Za-z][A-Za-z0-9_]*)(?:\[""?([^\]""]*)""?\])?(?::::([\w]+))?")]
+    [GeneratedRegex(@"^([A-Za-z][A-Za-z0-9_]*)(?:\[""?([^\]""]*)""?\]|\{""?([^}""]*)""?\})?(?::::([\w]+))?")]
     private static partial Regex NodeTokenRegex();
 }

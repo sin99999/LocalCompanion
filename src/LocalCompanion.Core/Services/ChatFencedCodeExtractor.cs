@@ -26,6 +26,18 @@ public static partial class ChatFencedCodeExtractor
 
             var language = match.Groups[1].Value.Trim();
             var code = match.Groups[2].Value.Trim('\n');
+            if (language.StartsWith("d2", StringComparison.OrdinalIgnoreCase) && language.Length > 2)
+            {
+                var rest = language[2..];
+                language = "d2";
+                if (code.Length == 0)
+                    code = rest;
+                else if (!char.IsWhiteSpace(code[0]) && !char.IsWhiteSpace(rest[^1]))
+                    code = rest + " " + code;
+                else
+                    code = rest + code;
+            }
+
             segments.Add(new Segment(
                 code,
                 true,
