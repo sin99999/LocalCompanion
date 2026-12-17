@@ -162,6 +162,8 @@ public static partial class ChatLatexHtml
 
     private static string LeftoverInline(string text)
     {
+        if (text.Contains("$$", StringComparison.Ordinal))
+            text = text.Replace("$$", string.Empty, StringComparison.Ordinal);
         if (!text.Contains('\\', StringComparison.Ordinal))
             return ChatInlineMarkupHtml.FormatPlain(text);
         var pretty = ToMathHtml(text);
@@ -322,9 +324,13 @@ public static partial class ChatLatexHtml
             return true;
         if (inner.Length <= 4 && inner.All(char.IsDigit))
             return true;
-        return inner.Length <= 32 && inner.Any(char.IsLetter) && inner.All(ch =>
-            char.IsLetterOrDigit(ch) || ch is ' ' or ',' or '(' or ')' or '[' or ']' or '.' or '+' or '-' or '/');
+        if (inner.Length > 32 || !inner.All(IsMathSymbol))
+            return false;
+        return inner.Any(char.IsLetter) || inner.Any(char.IsDigit);
     }
+
+    private static bool IsMathSymbol(char ch) =>
+        char.IsLetterOrDigit(ch) || ch is ' ' or ',' or '(' or ')' or '[' or ']' or '.' or '+' or '-' or '/' or '<' or '>';
 
     private static string GreekAndOps(string text)
     {

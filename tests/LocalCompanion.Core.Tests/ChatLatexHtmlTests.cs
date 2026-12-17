@@ -23,6 +23,21 @@ public sealed class ChatLatexHtmlTests
     }
 
     [Fact]
+    public void FormatInline_EllipseDollars_DropWhenTheyAreMathMarks()
+    {
+        var origin = ChatInlineMarkupHtml.Format("中心が原点 $(0,0)$ の場合");
+        var compare = ChatInlineMarkupHtml.Format("通常 $a > b$ です");
+        var closer = ChatInlineMarkupHtml.Format("Ax^2 + Bxy + Cy^2 + Dx + Ey + F =0 $$");
+        Assert.Contains("(0,0)", origin, StringComparison.Ordinal);
+        Assert.DoesNotContain("$", origin, StringComparison.Ordinal);
+        Assert.Contains("a", compare, StringComparison.Ordinal);
+        Assert.Contains("&gt;", compare, StringComparison.Ordinal);
+        Assert.DoesNotContain("$", compare, StringComparison.Ordinal);
+        Assert.Contains("=0", closer, StringComparison.Ordinal);
+        Assert.DoesNotContain("$", closer, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void FormatInline_Price_StaysPlain()
     {
         var html = ChatInlineMarkupHtml.Format("値段は $100 です");
