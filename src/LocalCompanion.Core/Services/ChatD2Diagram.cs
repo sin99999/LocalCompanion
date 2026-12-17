@@ -11,7 +11,8 @@ namespace LocalCompanion.Services;
 public static partial class ChatD2Diagram
 {
     public static bool IsLanguage(string? language) =>
-        string.Equals(language, "d2", StringComparison.OrdinalIgnoreCase);
+        string.Equals(language, "d2", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(language, "mermaid", StringComparison.OrdinalIgnoreCase);
 
     public static bool LooksLike(string? text)
     {
@@ -35,14 +36,19 @@ public static partial class ChatD2Diagram
             return string.Empty;
 
         var t = text.Replace("\r\n", "\n").Replace('\r', '\n');
+        t = GluedGraphHeaderRegex().Replace(t, "graph $1\n");
         if (t.StartsWith("graph ", StringComparison.OrdinalIgnoreCase))
-            t = t[6..];
+        {
+            t = t[6..].TrimStart();
+            t = LeadingDirectionRegex().Replace(t, string.Empty);
+        }
         t = StatementBreakRegex().Replace(t, ";\n");
         t = StyleBreakRegex().Replace(t, "\nstyle ");
         t = SubgraphBreakRegex().Replace(t, "\nsubgraph ");
         t = CommentBreakRegex().Replace(t, "\n#");
         t = AfterBracketBreakRegex().Replace(t, "$1\n");
         t = AfterBraceBreakRegex().Replace(t, "$1\n");
+        t = AfterParenBreakRegex().Replace(t, "$1\n");
         t = AfterClassBreakRegex().Replace(t, "$1\n");
         t = EndBreakRegex().Replace(t, "\nend\n");
         t = HexNodeBreakRegex().Replace(t, "$1\n");
@@ -123,7 +129,7 @@ public static partial class ChatD2Diagram
                 .Append("\" width=\"").Append(nodeW).Append("\" height=\"").Append(nodeH)
                 .Append("\" rx=\"10\" fill=\"").Append(fill)
                 .Append("\" stroke=\"currentColor\" stroke-width=\"1.2\"/>");
-            AppendLabel(sb, p.X + nodeW / 2, p.Y, node.Label);
+            AppendLabel(sb, p.X + nodeW / 2, p.Y, PlainMathLabel(node.Label));
         }
 
         sb.Append("</svg>");
@@ -147,32 +153,8 @@ public static partial class ChatD2Diagram
                     line = line + " " + lines[++i].Trim();
             }
 
-            if (line.Length == 0 || line.StartsWith('#') || line.StartsWith("direction", StringComparison.OrdinalIgnoreCase))
-                continue;
-            if (line.StartsWith("subgraph", StringComparison.OrdinalIgnoreCase) || line.Equals("end", StringComparison.OrdinalIgnoreCase))
-                continue;
-
-            var style = StyleLineRegex().Match(line);
-            if (style.Success)
-            {
-                var fill = FillRegex().Match(line);
-                if (fill.Success)
-                    graph.Styles[style.Groups[1].Value] = fill.Groups[1].Value;
-                continue;
-            }
-
-            var edge = EdgeRegex().Match(line);
-            if (edge.Success)
-            {
-                var from = ReadNodeToken(edge.Groups[1].Value, graph);
-                var to = ReadNodeToken(edge.Groups[2].Value, graph);
-                if (from.Length > 0 && to.Length > 0)
-                    graph.Edges.Add(new Edge(from, to));
-                continue;
-            }
-
-            if (StandaloneNodeRegex().IsMatch(line))
-                ReadNodeToken(line, graph);
+            foreach (var piece in ExpandArrowChains(line))
+                ConsumeLine(graph, piece);
         }
 
         MergeUnlabeledSuffixIds(graph);
@@ -209,17 +191,117 @@ public static partial class ChatD2Diagram
         }
     }
 
+    private static void ConsumeLine(Graph graph, string line)
+    {
+        if (line.Length == 0 || line.StartsWith('#') || line.StartsWith("direction", StringComparison.OrdinalIgnoreCase))
+            return;
+        if (line.StartsWith("subgraph", StringComparison.OrdinalIgnoreCase) || line.Equals("end", StringComparison.OrdinalIgnoreCase))
+            return;
+        if (line is "TD" or "LR" or "TB" or "RL" or "BT")
+            return;
+
+        var style = StyleLineRegex().Match(line);
+        if (style.Success)
+        {
+            var fill = FillRegex().Match(line);
+            if (fill.Success)
+                graph.Styles[style.Groups[1].Value] = fill.Groups[1].Value;
+            return;
+        }
+
+        var edge = EdgeRegex().Match(line);
+        if (edge.Success)
+        {
+            var fromIds = ReadNodeTokens(edge.Groups[1].Value, graph);
+            var toIds = ReadNodeTokens(edge.Groups[2].Value, graph);
+            foreach (var from in fromIds)
+            {
+                foreach (var to in toIds)
+                {
+                    if (from.Length > 0 && to.Length > 0)
+                        graph.Edges.Add(new Edge(from, to));
+                }
+            }
+
+            return;
+        }
+
+        if (StandaloneNodeRegex().IsMatch(line)
+            || BareParenRegex().IsMatch(line)
+            || InnerDeclRegex().IsMatch(line))
+            ReadNodeTokens(line, graph);
+    }
+
+    private static IEnumerable<string> ExpandArrowChains(string line)
+    {
+        if (line.Length == 0
+            || line.StartsWith('#')
+            || line.StartsWith("style", StringComparison.OrdinalIgnoreCase)
+            || !ArrowChainRegex().IsMatch(line))
+        {
+            yield return line;
+            yield break;
+        }
+
+        var nodes = ArrowChainRegex().Split(line)
+            .Select(part => part.Trim())
+            .Where(part => part.Length > 0)
+            .ToList();
+        if (nodes.Count <= 2)
+        {
+            yield return line;
+            yield break;
+        }
+
+        for (var i = 0; i < nodes.Count - 1; i++)
+            yield return nodes[i] + " -> " + nodes[i + 1];
+    }
+
+    private static List<string> ReadNodeTokens(string token, Graph graph)
+    {
+        var id = ReadNodeToken(token, graph);
+        if (id.Length > 0)
+            return [id];
+
+        var ids = new List<string>();
+        foreach (Match inner in InnerDeclRegex().Matches(token))
+        {
+            var innerId = UpsertNode(graph, inner.Groups[1].Value, inner.Groups[2].Value, string.Empty);
+            if (innerId.Length > 0)
+                ids.Add(innerId);
+        }
+
+        return ids;
+    }
+
     private static string ReadNodeToken(string token, Graph graph)
     {
-        var match = NodeTokenRegex().Match(token.Trim());
+        var trimmed = token.Trim();
+        var bare = BareParenRegex().Match(trimmed);
+        if (bare.Success)
+        {
+            var parenLabel = bare.Groups[1].Value.Trim();
+            return UpsertNode(graph, parenLabel, parenLabel, string.Empty);
+        }
+
+        var match = NodeTokenRegex().Match(trimmed);
         if (!match.Success)
             return string.Empty;
 
         var id = match.Groups[1].Value;
         var label = match.Groups[2].Success ? match.Groups[2].Value
             : match.Groups[3].Success ? match.Groups[3].Value
+            : match.Groups[4].Success ? match.Groups[4].Value
             : id;
-        var style = match.Groups[4].Success ? match.Groups[4].Value : string.Empty;
+        var style = match.Groups[5].Success ? match.Groups[5].Value : string.Empty;
+        return UpsertNode(graph, id, label, style);
+    }
+
+    private static string UpsertNode(Graph graph, string id, string label, string style)
+    {
+        if (id.Length == 0)
+            return string.Empty;
+
         if (!graph.Index.TryGetValue(id, out var node))
         {
             node = new Node(id, label, style);
@@ -228,13 +310,38 @@ public static partial class ChatD2Diagram
         }
         else
         {
-            if (!string.IsNullOrWhiteSpace(label) && label != id)
-                node.Label = label;
+            if (!string.IsNullOrWhiteSpace(label)
+                && !string.Equals(label, node.Label, StringComparison.Ordinal))
+            {
+                if (string.Equals(node.Label, id, StringComparison.Ordinal))
+                    node.Label = label;
+                else if (!string.Equals(label, id, StringComparison.Ordinal))
+                    return AddSibling(graph, label, string.IsNullOrWhiteSpace(style) ? node.Style : style);
+            }
+
             if (!string.IsNullOrWhiteSpace(style))
                 node.Style = style;
         }
 
         return id;
+    }
+
+    private static string AddSibling(Graph graph, string label, string style)
+    {
+        var altId = "extra" + graph.Nodes.Count;
+        var extra = new Node(altId, label, style);
+        graph.Index[altId] = extra;
+        graph.Nodes.Add(extra);
+        return altId;
+    }
+
+    private static string PlainMathLabel(string label)
+    {
+        var t = label.Replace("\\rightarrow", "→", StringComparison.Ordinal)
+            .Replace("\\Rightarrow", "⇒", StringComparison.Ordinal)
+            .Replace("\\leftarrow", "←", StringComparison.Ordinal);
+        return t.Replace("$$", string.Empty, StringComparison.Ordinal)
+            .Replace("$", string.Empty, StringComparison.Ordinal);
     }
 
     private static Dictionary<string, int> Rank(Graph graph)
@@ -304,15 +411,23 @@ public static partial class ChatD2Diagram
 
     private static List<string> WrapLabel(string label)
     {
-        var t = label.Trim();
+        var rest = label.Trim();
         const int width = 18;
-        if (t.Length <= width)
-            return [t];
-        if (t.Length <= width * 2)
-            return [t[..width], t[width..]];
-        if (t.Length <= width * 3)
-            return [t[..width], t[width..(width * 2)], t[(width * 2)..]];
-        return [t[..width], t[width..(width * 2)], t[(width * 2)..(width * 3 - 1)] + "…"];
+        var lines = new List<string>();
+        while (rest.Length > width && lines.Count < 2)
+        {
+            var cut = rest.LastIndexOf(' ', width);
+            if (cut <= 0)
+                cut = width;
+            lines.Add(rest[..cut].Trim());
+            rest = rest[cut..].Trim();
+        }
+
+        if (rest.Length > width)
+            rest = rest[..(width - 1)] + "…";
+        if (rest.Length > 0)
+            lines.Add(rest);
+        return lines.Count > 0 ? lines : [string.Empty];
     }
 
     private static string Esc(string text) => WebUtility.HtmlEncode(text);
@@ -367,11 +482,29 @@ public static partial class ChatD2Diagram
     [GeneratedRegex(@"(#[0-9A-Fa-f]{3,8})(?=[A-Za-z][\w]*\[)")]
     private static partial Regex HexNodeBreakRegex();
 
-    [GeneratedRegex(@"(?<![\w])([A-Za-z][\w]*\[)")]
+    [GeneratedRegex(@"(?<![A-Za-z0-9_])([A-Za-z][\w]*\[)")]
     private static partial Regex NodeDeclBreakRegex();
 
-    [GeneratedRegex(@"(?<![\n\w])([A-Za-z][\w]*(?:\[[^\]]*])?(?::::[\w]+)?)(?=\s*-+>)")]
+    [GeneratedRegex(@"(?<![\nA-Za-z0-9_])([A-Za-z][\w]*(?:\[[^\]]*])?(?::::[\w]+)?)(?=\s*-+>)")]
     private static partial Regex NodeBreakRegex();
+
+    [GeneratedRegex(@"^graph\s+(TD|LR|TB|RL|BT)(?=[A-Za-z\[({])", RegexOptions.IgnoreCase)]
+    private static partial Regex GluedGraphHeaderRegex();
+
+    [GeneratedRegex(@"^(?:TD|LR|TB|RL|BT)\s*\n", RegexOptions.IgnoreCase)]
+    private static partial Regex LeadingDirectionRegex();
+
+    [GeneratedRegex(@"(\))(?=[A-Za-z])")]
+    private static partial Regex AfterParenBreakRegex();
+
+    [GeneratedRegex(@"\s*(?:<->|-->|->)\s*")]
+    private static partial Regex ArrowChainRegex();
+
+    [GeneratedRegex(@"^\(([^)]+)\)$")]
+    private static partial Regex BareParenRegex();
+
+    [GeneratedRegex(@"([A-Za-z][A-Za-z0-9_]*)\[([^\]]*)\]")]
+    private static partial Regex InnerDeclRegex();
 
     [GeneratedRegex(@"(subgraph[^\n]*?[）\)])\s*([A-Za-z][\w]*\[)", RegexOptions.IgnoreCase)]
     private static partial Regex SubgraphNodeBreakRegex();
@@ -397,6 +530,6 @@ public static partial class ChatD2Diagram
     [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9_]*(?:\[[^\]]*]|\{[^}]*\})?(?::::[\w]+)?\s*$")]
     private static partial Regex StandaloneNodeRegex();
 
-    [GeneratedRegex(@"^([A-Za-z][A-Za-z0-9_]*)(?:\[""?([^\]""]*)""?\]|\{""?([^}""]*)""?\})?(?::::([\w]+))?")]
+    [GeneratedRegex(@"^([A-Za-z][A-Za-z0-9_]*)(?:\[""?([^\]""]*)""?\]|\(([^)]*)\)|\{""?([^}""]*)""?\})?(?::::([\w]+))?")]
     private static partial Regex NodeTokenRegex();
 }

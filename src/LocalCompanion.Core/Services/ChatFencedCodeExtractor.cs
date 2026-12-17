@@ -26,17 +26,8 @@ public static partial class ChatFencedCodeExtractor
 
             var language = match.Groups[1].Value.Trim();
             var code = match.Groups[2].Value.Trim('\n');
-            if (language.StartsWith("d2", StringComparison.OrdinalIgnoreCase) && language.Length > 2)
-            {
-                var rest = language[2..];
-                language = "d2";
-                if (code.Length == 0)
-                    code = rest;
-                else if (!char.IsWhiteSpace(code[0]) && !char.IsWhiteSpace(rest[^1]))
-                    code = rest + " " + code;
-                else
-                    code = rest + code;
-            }
+            PeelGluedLanguage(ref language, ref code, "mermaid");
+            PeelGluedLanguage(ref language, ref code, "d2");
 
             segments.Add(new Segment(
                 code,
@@ -49,6 +40,21 @@ public static partial class ChatFencedCodeExtractor
             segments.Add(new Segment(source[index..], false, null));
 
         return segments;
+    }
+
+    private static void PeelGluedLanguage(ref string language, ref string code, string name)
+    {
+        if (!language.StartsWith(name, StringComparison.OrdinalIgnoreCase) || language.Length <= name.Length)
+            return;
+
+        var rest = language[name.Length..];
+        language = name;
+        if (code.Length == 0)
+            code = rest;
+        else if (!char.IsWhiteSpace(code[0]) && !char.IsWhiteSpace(rest[^1]))
+            code = rest + " " + code;
+        else
+            code = rest + code;
     }
 
     [GeneratedRegex(@"```(\w+)?[^\S\r\n]*\n?(.*?)```", RegexOptions.Singleline)]

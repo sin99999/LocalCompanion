@@ -70,6 +70,100 @@ public sealed class ChatD2DiagramTests
     }
 
     [Fact]
+    public void ToSvg_CommentJammedOntoQuotedNode_KeepsJapaneseLabel()
+    {
+        var svg = ChatD2Diagram.ToSvg(
+            "# 原因B[\"メンテナンス/トラブルが多い\"]# B -> A[\"機械稼働率が上がらない\"]");
+        Assert.Contains("メンテナンス/トラブルが多い", svg, StringComparison.Ordinal);
+        Assert.Contains("機械稼働率が上がらない", svg, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ToSvg_HeaderJammedOntoQuotedNode_KeepsLaterLabels()
+    {
+        var svg = ChatD2Diagram.ToSvg(
+            "# 大分類C1[\"メンテナンス頻度/量が多い\"]# C1 -> A[\"機械稼働率が上がらない\"] # トラブル対応の多さ C2[\"予期せぬ停止時間が長い\"]");
+        Assert.Contains("メンテナンス頻度/量が多い", svg, StringComparison.Ordinal);
+        Assert.Contains("予期せぬ停止時間が長い", svg, StringComparison.Ordinal);
+        Assert.Contains("機械稼働率が上がらない", svg, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ToSvg_BidirectionalChain_KeepsBothLabels()
+    {
+        var svg = ChatD2Diagram.ToSvg("A[\"現象\"] <-> B[\"金型が錆びる\"] <-> C[\"作業環境\"]");
+        Assert.Contains("現象", svg, StringComparison.Ordinal);
+        Assert.Contains("金型が錆びる", svg, StringComparison.Ordinal);
+        Assert.Contains("作業環境", svg, StringComparison.Ordinal);
+        Assert.Contains("<path", svg, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ToSvg_BraceWrappedInnerNodes_KeepsLabels()
+    {
+        var svg = ChatD2Diagram.ToSvg("A[\"現象\"] <-> B <-> {C1[金型腐食]} / {C2[多すぎによる保守限界]}");
+        Assert.Contains("現象", svg, StringComparison.Ordinal);
+        Assert.Contains("金型腐食", svg, StringComparison.Ordinal);
+        Assert.Contains("多すぎによる保守限界", svg, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ToSvg_SameIdWithDifferentLabels_KeepsBoth()
+    {
+        var svg = ChatD2Diagram.ToSvg(
+            "C2[\"作業環境・外部要因\"]C2 -> C <-> {C2[多すぎによる保守限界]}");
+        Assert.Contains("作業環境・外部要因", svg, StringComparison.Ordinal);
+        Assert.Contains("多すぎによる保守限界", svg, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ToSvg_LongLabel_DoesNotSplitAWord()
+    {
+        var svg = ChatD2Diagram.ToSvg("A[\"発生頻度の高い故障 / 部品の早期消耗\"]");
+        Assert.Contains("早期消耗", svg, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ToSvg_LatexArrowInsideLabel_StaysWhole()
+    {
+        var svg = ChatD2Diagram.ToSvg(
+            "G --> I[手順不在 $\\rightarrow$ スキルばらつき $\\rightarrow$ 対応時間の不均一化]");
+        Assert.Contains("手順不在", svg, StringComparison.Ordinal);
+        Assert.Contains("→", svg, StringComparison.Ordinal);
+        Assert.Contains("スキルばらつき", svg, StringComparison.Ordinal);
+        Assert.Contains("不均一化", svg, StringComparison.Ordinal);
+        Assert.DoesNotContain("rightarrow", svg, StringComparison.Ordinal);
+        Assert.DoesNotContain("$", svg, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BuildBody_ParenthesizedArrowChain_IsDiagram()
+    {
+        var html = ChatConversationHtmlBuilder.BuildBodyWithLinks(
+            "```(金型数が多い) -> (メンテ工数増大) -> (稼働率低下)```",
+            sentenceBreaks: true);
+        Assert.Contains("chat-d2", html, StringComparison.Ordinal);
+        Assert.Contains("金型数が多い", html, StringComparison.Ordinal);
+        Assert.Contains("メンテ工数増大", html, StringComparison.Ordinal);
+        Assert.Contains("稼働率低下", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<pre", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BuildBody_GluedMermaid_IsDiagram()
+    {
+        var html = ChatConversationHtmlBuilder.BuildBodyWithLinks(
+            "```mermaidgraph TDA[機械停止時間が長い] --> B(不十分なメンテナンス体制)A --> C(非効率なトラブル対応)```",
+            sentenceBreaks: true);
+        Assert.Contains("chat-d2", html, StringComparison.Ordinal);
+        Assert.Contains("機械停止時間が長い", html, StringComparison.Ordinal);
+        Assert.Contains("不十分なメンテナンス体制", html, StringComparison.Ordinal);
+        Assert.Contains("非効率なトラブル対応", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("mermaidgraph", html, StringComparison.Ordinal);
+        Assert.DoesNotContain(">TDA<", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ParseBlocks_FencedD2_IsDiagram()
     {
         var blocks = ChatRichContentParser.ParseBlocks("```d2\n" + Sample + "\n```", sentenceBreaks: false);
