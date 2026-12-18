@@ -3,6 +3,16 @@
 本ファイルは LocalCompanion の利用者向け変更履歴です。
 バージョンは `LocalCompanion.csproj` の `<Version>` と一致させます。
 
+## 1.3.6 - 2026-12-19
+
+同梱する SQLite と .NET 関連パッケージを、2026 年 12 月時点の修正版へ更新しました。
+
+### 変更
+
+- `SQLitePCLRaw.bundle_e_sqlite3` を `3.0.3` から `3.0.5` へ上げ、直接参照の `SQLite` パッケージ `3.54.1` を追加しました（旧 `SourceGear.sqlite3 3.50.4.5` から更新し、SQLite `3.54.0` 未満の脆弱性修正を取り込みます）
+- `Microsoft.Data.Sqlite`、`Microsoft.Extensions.Logging.Abstractions`、`Microsoft.Extensions.Options` を `10.0.9` から `10.0.16` へ更新しました
+- `Microsoft.Extensions.DependencyInjection`、`Microsoft.Extensions.Configuration.Json`、`Microsoft.Extensions.Http` をサポート終了済みの `8.0.1` から `10.0.16` へ更新しました
+
 ## 1.3.5 - 2026-12-19
 
 スマートフォンからの写真受信とキャラクター育成の承認、会話中の図と数式の表示改善、生成速度の横への文脈トークン数表示などを反映した配布版です。
