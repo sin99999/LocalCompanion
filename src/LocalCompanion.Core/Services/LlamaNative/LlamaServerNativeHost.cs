@@ -83,6 +83,7 @@ public static class LlamaServerNativeHost
             StartupLog.Write(
                 $"gguf meta arch={mainMeta.Architecture ?? "?"} layers={mainMeta.BlockCount?.ToString() ?? "?"} mtp={mainMeta.NextNPredictLayers?.ToString() ?? "0"}");
         }
+        var mmprojSizeBytes = hasMmproj && mmprojPath is not null ? new FileInfo(mmprojPath).Length : 0L;
         var draftCandidates = LlamaLaunchPolicy.ListDraftCandidates(modelPath, modelFolders);
         var draftCli = LlamaDraftCli.Probe(exe);
         var launchDecision = LlamaLaunchPolicy.Build(
@@ -94,7 +95,8 @@ public static class LlamaServerNativeHost
             hasUsableGpu,
             draftCandidates,
             draftCli,
-            mainMeta);
+            mainMeta,
+            mmprojSizeBytes);
         if (settings.AutoLaunchTune)
             NativeLog.WriteKeyLogOnly("Startup.LaunchTune", launchDecision.ProfileName);
         if (settings.AutoLaunchTune && !launchDecision.ExtraArgs.Contains("-md"))
@@ -108,7 +110,8 @@ public static class LlamaServerNativeHost
                 hasUsableGpu,
                 draftCandidates,
                 LlamaDraftCliSupport.AssumeCurrent,
-                mainMeta);
+                mainMeta,
+                mmprojSizeBytes);
             if (wantedDraft.ExtraArgs.Contains("-md"))
                 NativeLog.WriteKeyLogOnly("Startup.DraftSkippedCli");
         }

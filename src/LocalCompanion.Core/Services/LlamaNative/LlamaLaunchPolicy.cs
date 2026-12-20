@@ -22,6 +22,8 @@ internal static class LlamaLaunchPolicy
     internal const double DraftLeftoverGb = 2;
     internal const double LargeModelGb = 8;
     internal const double MediumModelGb = 3;
+    internal const double MidRuntimeReserveGb = 3.0;
+    internal const double EstimatedMoeWeightShare = 0.90;
 
     internal enum VramBand
     {
@@ -40,7 +42,8 @@ internal static class LlamaLaunchPolicy
         bool hasUsableGpu,
         IReadOnlyList<LlamaDraftCandidate> draftCandidates,
         LlamaDraftCliSupport? draftCli = null,
-        GgufModelMeta? mainMeta = null)
+        GgufModelMeta? mainMeta = null,
+        long mmprojSizeBytes = 0)
     {
         if (!enabled)
             return new LlamaLaunchDecision("off", []);
@@ -48,6 +51,12 @@ internal static class LlamaLaunchPolicy
         var cli = draftCli ?? LlamaDraftCliSupport.AssumeCurrent;
         var band = ClassifyBand(hardware, modelSizeGb, hasUsableGpu);
         var moe = LooksLikeMoe(modelFileName) && hasUsableGpu && band is VramBand.Mid or VramBand.Tight;
+        var mmprojOnCpu = ShouldKeepMmprojOnCpu(hardware, band, moe, modelSizeGb, mmprojSizeBytes, cli);
+        var mmprojOnGpuGb = mmprojOnCpu ? 0 : mmprojSizeBytes / (1024.0 * 1024 * 1024);
+        var cpuMoeLayers = moe && band == VramBand.Mid
+            ? ChooseMidCpuMoeLayers(hardware, modelSizeGb, mainMeta, mmprojOnGpuGb)
+            : 0;
+        var hasCpuMoeOffload = moe && (band == VramBand.Tight || cpuMoeLayers > 0);
         var kv = ChooseKv(band, modelSizeGb);
         var draft = cli.CanAttachModel
             ? TryPickDraft(
@@ -63,8 +72,12 @@ internal static class LlamaLaunchPolicy
         var args = new List<string>();
         if (moe && band == VramBand.Tight)
             args.Add("--cpu-moe");
-        else if (moe)
-            args.AddRange(["--n-cpu-moe", MidCpuMoeLayers.ToString()]);
+        else if (moe && cpuMoeLayers > 0)
+            args.AddRange(["--n-cpu-moe", cpuMoeLayers.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
+        if (hasCpuMoeOffload && cli.SupportsLoadMode)
+            args.AddRange(["--load-mode", "none"]);
+        if (mmprojOnCpu)
+            args.Add("--no-mmproj-offload");
         if (kv is not null)
             args.AddRange(["--cache-type-k", kv, "--cache-type-v", kv]);
         if (draft is not null)
@@ -76,7 +89,47 @@ internal static class LlamaLaunchPolicy
                 args.AddRange(["--spec-type", "draft-simple"]);
         }
 
-        return new LlamaLaunchDecision(BuildProfileName(band, moe, kv, draft is not null), args);
+        return new LlamaLaunchDecision(
+            BuildProfileName(band, moe, cpuMoeLayers, mmprojOnCpu, kv, draft is not null),
+            args);
+    }
+
+    internal static bool ShouldKeepMmprojOnCpu(
+        LlamaHardwareSnapshot hardware,
+        VramBand band,
+        bool moe,
+        double modelSizeGb,
+        long mmprojSizeBytes,
+        LlamaDraftCliSupport cli)
+    {
+        if (band != VramBand.Mid || !moe || mmprojSizeBytes <= 0 || !cli.SupportsNoMmprojOffload)
+            return false;
+
+        var vramGb = hardware.DedicatedVramBytes / (1024.0 * 1024 * 1024);
+        var mmprojGb = mmprojSizeBytes / (1024.0 * 1024 * 1024);
+        return modelSizeGb + mmprojGb + MidRuntimeReserveGb > vramGb;
+    }
+
+    internal static int ChooseMidCpuMoeLayers(
+        LlamaHardwareSnapshot hardware,
+        double modelSizeGb,
+        GgufModelMeta? mainMeta,
+        double mmprojOnGpuGb)
+    {
+        if (mainMeta?.BlockCount is not int blockCount || blockCount <= 0)
+            return MidCpuMoeLayers;
+
+        var vramGb = hardware.DedicatedVramBytes / (1024.0 * 1024 * 1024);
+        var deficitGb = modelSizeGb + mmprojOnGpuGb + MidRuntimeReserveGb - vramGb;
+        if (deficitGb <= 0)
+            return 0;
+
+        var expertGbPerLayer = modelSizeGb * EstimatedMoeWeightShare / blockCount;
+        if (expertGbPerLayer <= 0)
+            return MidCpuMoeLayers;
+
+        var needed = (int)Math.Ceiling(deficitGb / expertGbPerLayer);
+        return Math.Clamp(needed, 1, blockCount);
     }
 
     internal static VramBand ClassifyBand(LlamaHardwareSnapshot hardware, double modelSizeGb, bool hasUsableGpu)
@@ -347,11 +400,17 @@ internal static class LlamaLaunchPolicy
         || part.StartsWith("ud", StringComparison.Ordinal)
         || part is "qat" or "k" or "xl";
 
-    private static string BuildProfileName(VramBand band, bool moe, string? kv, bool draft)
+    private static string BuildProfileName(VramBand band, bool moe, int cpuMoeLayers, bool mmprojOnCpu, string? kv, bool draft)
     {
         var parts = new List<string> { BandName(band) };
         if (moe)
-            parts.Add("moe");
+        {
+            parts.Add(band == VramBand.Mid && cpuMoeLayers != MidCpuMoeLayers
+                ? "moe" + cpuMoeLayers.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                : "moe");
+        }
+        if (mmprojOnCpu)
+            parts.Add("mmcpu");
         if (kv is "q8_0")
             parts.Add("kvq8");
         else if (kv is "q4_0")

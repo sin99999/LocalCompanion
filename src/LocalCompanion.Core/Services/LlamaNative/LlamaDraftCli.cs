@@ -12,10 +12,12 @@ internal enum LlamaDraftMaxFlag
 internal readonly record struct LlamaDraftCliSupport(
     bool CanAttachModel,
     LlamaDraftMaxFlag MaxFlag,
-    bool SupportsDraftSimpleSpecType = false)
+    bool SupportsDraftSimpleSpecType = false,
+    bool SupportsNoMmprojOffload = false,
+    bool SupportsLoadMode = false)
 {
     internal static LlamaDraftCliSupport AssumeCurrent { get; } =
-        new(true, LlamaDraftMaxFlag.SpecNMax, SupportsDraftSimpleSpecType: true);
+        new(true, LlamaDraftMaxFlag.SpecNMax, SupportsDraftSimpleSpecType: true, SupportsNoMmprojOffload: true, SupportsLoadMode: true);
 
     internal static LlamaDraftCliSupport None { get; } = new(false, LlamaDraftMaxFlag.None);
 
@@ -73,20 +75,27 @@ internal static class LlamaDraftCli
         if (string.IsNullOrWhiteSpace(helpText))
             return LlamaDraftCliSupport.None;
 
+        var supportsNoMmprojOffload = HasLiveOption(helpText, "--no-mmproj-offload");
+        var supportsLoadMode = HasLiveOption(helpText, "--load-mode");
         var canAttach = HasLiveOption(helpText, "--spec-draft-model")
             || HasLiveOption(helpText, "--model-draft")
             || HasLiveOption(helpText, "-md");
         if (!canAttach)
-            return LlamaDraftCliSupport.None;
+            return new LlamaDraftCliSupport(
+                false,
+                LlamaDraftMaxFlag.None,
+                SupportsDraftSimpleSpecType: false,
+                SupportsNoMmprojOffload: supportsNoMmprojOffload,
+                SupportsLoadMode: supportsLoadMode);
 
         var supportsDraftSimple = HasLiveOption(helpText, "--spec-type")
             && helpText.Contains("draft-simple", StringComparison.OrdinalIgnoreCase);
 
         if (HasLiveOption(helpText, "--spec-draft-n-max"))
-            return new LlamaDraftCliSupport(true, LlamaDraftMaxFlag.SpecNMax, supportsDraftSimple);
+            return new LlamaDraftCliSupport(true, LlamaDraftMaxFlag.SpecNMax, supportsDraftSimple, supportsNoMmprojOffload, supportsLoadMode);
         if (HasLiveOption(helpText, "--draft-max"))
-            return new LlamaDraftCliSupport(true, LlamaDraftMaxFlag.LegacyDraftMax, supportsDraftSimple);
-        return new LlamaDraftCliSupport(true, LlamaDraftMaxFlag.None, supportsDraftSimple);
+            return new LlamaDraftCliSupport(true, LlamaDraftMaxFlag.LegacyDraftMax, supportsDraftSimple, supportsNoMmprojOffload, supportsLoadMode);
+        return new LlamaDraftCliSupport(true, LlamaDraftMaxFlag.None, supportsDraftSimple, supportsNoMmprojOffload, supportsLoadMode);
     }
 
     internal static bool LooksLikeCliArgRejected(string logText)
@@ -159,8 +168,16 @@ internal static class LlamaDraftCli
         if (text.Length == 0 || text[0] != '-')
             return false;
 
-        var namesEnd = text.IndexOf("  ", StringComparison.Ordinal);
-        var names = namesEnd > 0 ? text[..namesEnd] : text;
+        var descStart = text.IndexOf("  ", StringComparison.Ordinal);
+        while (descStart > 0 && text[descStart - 1] == ',')
+        {
+            var nextToken = descStart;
+            while (nextToken < text.Length && text[nextToken] == ' ')
+                nextToken++;
+            descStart = text.IndexOf("  ", nextToken, StringComparison.Ordinal);
+        }
+
+        var names = descStart > 0 ? text[..descStart] : text;
         foreach (var part in names.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
         {
             var space = part.IndexOf(' ');

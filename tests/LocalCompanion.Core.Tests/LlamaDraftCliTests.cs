@@ -35,6 +35,21 @@ public sealed class LlamaDraftCliTests
         Assert.True(support.CanAttachModel);
         Assert.Equal(LlamaDraftMaxFlag.SpecNMax, support.MaxFlag);
         Assert.True(support.SupportsDraftSimpleSpecType);
+        Assert.False(support.SupportsNoMmprojOffload);
+        Assert.False(support.SupportsLoadMode);
+    }
+
+    [Fact]
+    public void ParseHelp_DetectsLoadModeAndNoMmprojOffload()
+    {
+        var support = LlamaDraftCli.ParseHelp("""
+            -lm,   --load-mode MODE                 model loading mode (default: auto)
+            --mmproj-offload, --no-mmproj-offload   whether to enable GPU offloading for multimodal projector
+            """);
+
+        Assert.False(support.CanAttachModel);
+        Assert.True(support.SupportsLoadMode);
+        Assert.True(support.SupportsNoMmprojOffload);
     }
 
     [Fact]

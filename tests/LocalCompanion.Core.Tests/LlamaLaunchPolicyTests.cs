@@ -57,8 +57,119 @@ public sealed class LlamaLaunchPolicyTests
 
         Assert.Equal("mid-moe-kvq8", decision.ProfileName);
         Assert.Equal(
-            ["--n-cpu-moe", "8", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0"],
+            ["--n-cpu-moe", "8", "--load-mode", "none", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0"],
             decision.ExtraArgs);
+    }
+
+    [Fact]
+    public void Build_MidVramMoeWithMetaAndMmproj_ReducesCpuMoeAndOffloadsMmprojToCpu()
+    {
+        var meta = new GgufModelMeta("gemma4", "gemma4", "26B-A4B", BlockCount: 30, NextNPredictLayers: 0, GeneralType: "model");
+        var decision = LlamaLaunchPolicy.Build(
+            enabled: true,
+            Gpu(vramGb: 15.93),
+            "gemma-4-26B-A4B-it-qat-heretic-UD-Q4_K_XL.gguf",
+            modelSizeGb: 13.27,
+            modelSizeBytes: Gb(13.27),
+            hasUsableGpu: true,
+            [],
+            mainMeta: meta,
+            mmprojSizeBytes: Gb(1.11));
+
+        Assert.Equal("mid-moe1-mmcpu-kvq8", decision.ProfileName);
+        Assert.Equal(
+            [
+                "--n-cpu-moe", "1",
+                "--load-mode", "none",
+                "--no-mmproj-offload",
+                "--cache-type-k", "q8_0",
+                "--cache-type-v", "q8_0",
+            ],
+            decision.ExtraArgs);
+    }
+
+    [Fact]
+    public void Build_MidVramMoeFitsWithoutCpuLayers_OmitsNCpuMoeAndLoadMode()
+    {
+        var meta = new GgufModelMeta("gemma4", "gemma4", "26B-A4B", BlockCount: 30, NextNPredictLayers: 0, GeneralType: "model");
+        var decision = LlamaLaunchPolicy.Build(
+            enabled: true,
+            Gpu(vramGb: 15.93),
+            "gemma-4-26B-A4B-it-abliterated.Q3_K_L.gguf",
+            modelSizeGb: 12.88,
+            modelSizeBytes: Gb(12.88),
+            hasUsableGpu: true,
+            [],
+            mainMeta: meta,
+            mmprojSizeBytes: Gb(1.11));
+
+        Assert.Equal("mid-moe0-mmcpu-kvq8", decision.ProfileName);
+        Assert.Equal(
+            ["--no-mmproj-offload", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0"],
+            decision.ExtraArgs);
+    }
+
+    [Fact]
+    public void Build_MidVramMoeWithoutMmprojFlagSupport_KeepsMmprojOnGpuAndCountsItsVram()
+    {
+        var meta = new GgufModelMeta("gemma4", "gemma4", "26B-A4B", BlockCount: 30, NextNPredictLayers: 0, GeneralType: "model");
+        var cliWithoutNewFlags = new LlamaDraftCliSupport(true, LlamaDraftMaxFlag.SpecNMax, SupportsDraftSimpleSpecType: true);
+        var decision = LlamaLaunchPolicy.Build(
+            enabled: true,
+            Gpu(vramGb: 15.93),
+            "gemma-4-26B-A4B-it-qat-heretic-UD-Q4_K_XL.gguf",
+            modelSizeGb: 13.27,
+            modelSizeBytes: Gb(13.27),
+            hasUsableGpu: true,
+            [],
+            draftCli: cliWithoutNewFlags,
+            mainMeta: meta,
+            mmprojSizeBytes: Gb(1.11));
+
+        Assert.Equal("mid-moe4-kvq8", decision.ProfileName);
+        Assert.Equal(
+            ["--n-cpu-moe", "4", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0"],
+            decision.ExtraArgs);
+    }
+
+    [Fact]
+    public void Build_MidVramMoeWhenMmprojFits_KeepsMmprojOnGpu()
+    {
+        var meta = new GgufModelMeta("gemma4", "gemma4", "26B-A4B", BlockCount: 30, NextNPredictLayers: 0, GeneralType: "model");
+        var decision = LlamaLaunchPolicy.Build(
+            enabled: true,
+            Gpu(vramGb: 15.93),
+            "gemma-4-26B-A4B-it-Q2.gguf",
+            modelSizeGb: 10.5,
+            modelSizeBytes: Gb(10.5),
+            hasUsableGpu: true,
+            [],
+            mainMeta: meta,
+            mmprojSizeBytes: Gb(1.0));
+
+        Assert.Equal("mid-moe0-kvq8", decision.ProfileName);
+        Assert.DoesNotContain("--no-mmproj-offload", decision.ExtraArgs);
+        Assert.DoesNotContain("--n-cpu-moe", decision.ExtraArgs);
+    }
+
+    [Fact]
+    public void Build_MidVramMoeSmaller12GbVram_DoesNotUnderOffload()
+    {
+        var meta = new GgufModelMeta("gemma4", "gemma4", "26B-A4B", BlockCount: 30, NextNPredictLayers: 0, GeneralType: "model");
+        var decision = LlamaLaunchPolicy.Build(
+            enabled: true,
+            Gpu(vramGb: 12.0),
+            "gemma-4-26B-A4B-it-qat-heretic-UD-Q4_K_XL.gguf",
+            modelSizeGb: 13.27,
+            modelSizeBytes: Gb(13.27),
+            hasUsableGpu: true,
+            [],
+            mainMeta: meta,
+            mmprojSizeBytes: Gb(1.11));
+
+        Assert.Equal("mid-moe11-mmcpu-kvq8", decision.ProfileName);
+        Assert.Contains("--no-mmproj-offload", decision.ExtraArgs);
+        Assert.Contains("--load-mode", decision.ExtraArgs);
     }
 
     [Fact]
@@ -90,6 +201,24 @@ public sealed class LlamaLaunchPolicyTests
             []);
 
         Assert.Equal("tight-moe-kvq4", decision.ProfileName);
+        Assert.Equal(
+            ["--cpu-moe", "--load-mode", "none", "--cache-type-k", "q4_0", "--cache-type-v", "q4_0"],
+            decision.ExtraArgs);
+    }
+
+    [Fact]
+    public void Build_TightLargeMoeWithoutLoadModeSupport_OmitsLoadMode()
+    {
+        var decision = LlamaLaunchPolicy.Build(
+            enabled: true,
+            Gpu(vramGb: 8),
+            Moe26B,
+            modelSizeGb: 15,
+            modelSizeBytes: Gb(15),
+            hasUsableGpu: true,
+            [],
+            draftCli: new LlamaDraftCliSupport(true, LlamaDraftMaxFlag.SpecNMax, SupportsDraftSimpleSpecType: true));
+
         Assert.Equal(
             ["--cpu-moe", "--cache-type-k", "q4_0", "--cache-type-v", "q4_0"],
             decision.ExtraArgs);
