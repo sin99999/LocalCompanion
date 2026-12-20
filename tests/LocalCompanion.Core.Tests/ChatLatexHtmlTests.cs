@@ -197,4 +197,31 @@ public sealed class ChatLatexHtmlTests
         Assert.DoesNotContain("\\mathfrak", html, StringComparison.Ordinal);
         Assert.Contains("ξ", html, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void ToMathHtml_FracAndSqrt_DoNotDoubleEscapeAngleBrackets()
+    {
+        var frac = ChatLatexHtml.ToMathHtml(@"\frac{a < b}{c}");
+        var sqrt = ChatLatexHtml.ToMathHtml(@"\sqrt{a < b}");
+
+        Assert.Contains("&lt;", frac, StringComparison.Ordinal);
+        Assert.DoesNotContain(" lt;", frac, StringComparison.Ordinal);
+        Assert.Contains("&lt;", sqrt, StringComparison.Ordinal);
+        Assert.DoesNotContain(" lt;", sqrt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ToMathHtml_KeepsOperatorNamesAndRespectsCommandBoundaries()
+    {
+        var trig = ChatLatexHtml.ToMathHtml(@"\sin(x) + \cos(x) + \log(n) + \lim_{x \to 0}");
+        var top = ChatLatexHtml.ToMathHtml(@"A^\top");
+
+        Assert.Contains("sin", trig, StringComparison.Ordinal);
+        Assert.Contains("cos", trig, StringComparison.Ordinal);
+        Assert.Contains("log", trig, StringComparison.Ordinal);
+        Assert.Contains("lim", trig, StringComparison.Ordinal);
+        Assert.Contains("→", trig, StringComparison.Ordinal);
+        Assert.Contains("⊤", top, StringComparison.Ordinal);
+        Assert.DoesNotContain("→p", top, StringComparison.Ordinal);
+    }
 }

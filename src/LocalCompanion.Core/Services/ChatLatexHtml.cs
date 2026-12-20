@@ -140,8 +140,13 @@ public static partial class ChatLatexHtml
         if (string.IsNullOrWhiteSpace(expr))
             return string.Empty;
 
-        var t = Esc(expr.Trim().Replace("$$", string.Empty).Replace("$", string.Empty));
-        t = t.Replace("&amp;=", "=").Replace("&amp;", " ");
+        var escaped = Esc(expr.Trim().Replace("$$", string.Empty).Replace("$", string.Empty));
+        return ToMathHtmlEscaped(escaped);
+    }
+
+    private static string ToMathHtmlEscaped(string escaped)
+    {
+        var t = escaped.Replace("&amp;=", "=").Replace("&amp;", " ");
         t = t.Replace("\\\\", " ");
         t = TextCommandRegex().Replace(t, "$1");
         t = UnwrapCommands(t);
@@ -151,7 +156,6 @@ public static partial class ChatLatexHtml
         t = GreekAndOps(t);
         t = ReplaceSqrt(t);
         t = ReplaceFrac(t);
-        t = t.Replace("\\int", "∫").Replace("\\sum", "∑").Replace("\\prod", "∏");
         t = t.Replace("\\{", "{").Replace("\\}", "}");
         t = SuperRegex().Replace(t, m => "<sup>" + StripBraces(m.Groups[1].Value) + "</sup>");
         t = SubRegex().Replace(t, m => "<sub>" + StripBraces(m.Groups[1].Value) + "</sub>");
@@ -256,8 +260,8 @@ public static partial class ChatLatexHtml
             if (!TryReadBrace(t, numEnd + 1, out var den, out var denEnd))
                 return t;
             t = t[..at]
-                + "<span class=\"chat-frac\"><span>" + ToMathHtml(num)
-                + "</span><span>" + ToMathHtml(den) + "</span></span>"
+                + "<span class=\"chat-frac\"><span>" + ToMathHtmlEscaped(num)
+                + "</span><span>" + ToMathHtmlEscaped(den) + "</span></span>"
                 + t[(denEnd + 1)..];
         }
 
@@ -274,7 +278,7 @@ public static partial class ChatLatexHtml
                 return t;
             if (!TryReadBrace(t, at + 5, out var inner, out var end))
                 return t;
-            t = t[..at] + "√(" + ToMathHtml(inner) + ")" + t[(end + 1)..];
+            t = t[..at] + "√(" + ToMathHtmlEscaped(inner) + ")" + t[(end + 1)..];
         }
 
         return t;
@@ -332,29 +336,46 @@ public static partial class ChatLatexHtml
     private static bool IsMathSymbol(char ch) =>
         char.IsLetterOrDigit(ch) || ch is ' ' or ',' or '(' or ')' or '[' or ']' or '.' or '+' or '-' or '/' or '<' or '>';
 
-    private static string GreekAndOps(string text)
+    private static readonly Dictionary<string, string> CommandMap = new(StringComparer.Ordinal)
     {
-        var map = new (string Key, string Value)[]
-        {
-            ("\\alpha", "α"), ("\\beta", "β"), ("\\gamma", "γ"), ("\\delta", "δ"),
-            ("\\epsilon", "ε"), ("\\varepsilon", "ε"), ("\\zeta", "ζ"), ("\\eta", "η"),
-            ("\\theta", "θ"), ("\\lambda", "λ"), ("\\mu", "μ"), ("\\xi", "ξ"),
-            ("\\pi", "π"), ("\\rho", "ρ"), ("\\sigma", "σ"), ("\\tau", "τ"),
-            ("\\phi", "φ"), ("\\chi", "χ"), ("\\psi", "ψ"), ("\\omega", "ω"),
-            ("\\Gamma", "Γ"), ("\\Delta", "Δ"), ("\\Theta", "Θ"), ("\\Lambda", "Λ"),
-            ("\\Xi", "Ξ"), ("\\Pi", "Π"), ("\\Sigma", "Σ"), ("\\Phi", "Φ"),
-            ("\\Psi", "Ψ"), ("\\Omega", "Ω"),
-            ("\\times", "×"), ("\\cdot", "·"), ("\\pm", "±"), ("\\leq", "≦"),
-            ("\\geq", "≧"), ("\\neq", "≠"), ("\\approx", "≒"), ("\\infty", "∞"),
-            ("\\rightarrow", "→"), ("\\to", "→"), ("\\dots", "…"), ("\\ldots", "…"),
-            ("\\langle", "⟨"), ("\\rangle", "⟩"), ("\\partial", "∂"),
-            ("\\hbar", "ℏ"), ("\\nabla", "∇"), ("\\ell", "ℓ"),
-        };
+        ["alpha"] = "α", ["beta"] = "β", ["gamma"] = "γ", ["delta"] = "δ",
+        ["epsilon"] = "ε", ["varepsilon"] = "ε", ["zeta"] = "ζ", ["eta"] = "η",
+        ["theta"] = "θ", ["vartheta"] = "ϑ", ["lambda"] = "λ", ["mu"] = "μ",
+        ["xi"] = "ξ", ["pi"] = "π", ["rho"] = "ρ", ["varrho"] = "ϱ",
+        ["sigma"] = "σ", ["varsigma"] = "ς", ["tau"] = "τ", ["phi"] = "φ",
+        ["varphi"] = "φ", ["chi"] = "χ", ["psi"] = "ψ", ["omega"] = "ω",
+        ["Gamma"] = "Γ", ["Delta"] = "Δ", ["Theta"] = "Θ", ["Lambda"] = "Λ",
+        ["Xi"] = "Ξ", ["Pi"] = "Π", ["Sigma"] = "Σ", ["Phi"] = "Φ",
+        ["Psi"] = "Ψ", ["Omega"] = "Ω",
+        ["times"] = "×", ["cdot"] = "·", ["pm"] = "±", ["mp"] = "∓",
+        ["leq"] = "≦", ["le"] = "≦", ["geq"] = "≧", ["ge"] = "≧",
+        ["neq"] = "≠", ["ne"] = "≠", ["approx"] = "≒", ["equiv"] = "≡",
+        ["sim"] = "∼", ["simeq"] = "≃", ["propto"] = "∝", ["infty"] = "∞",
+        ["rightarrow"] = "→", ["to"] = "→", ["leftarrow"] = "←",
+        ["leftrightarrow"] = "↔", ["Rightarrow"] = "⇒", ["implies"] = "⇒",
+        ["Leftrightarrow"] = "⇔", ["iff"] = "⇔", ["mapsto"] = "↦",
+        ["dots"] = "…", ["ldots"] = "…", ["cdots"] = "⋯",
+        ["langle"] = "⟨", ["rangle"] = "⟩", ["partial"] = "∂",
+        ["hbar"] = "ℏ", ["nabla"] = "∇", ["ell"] = "ℓ",
+        ["top"] = "⊤", ["perp"] = "⊥", ["parallel"] = "∥",
+        ["in"] = "∈", ["notin"] = "∉", ["subset"] = "⊂", ["subseteq"] = "⊆",
+        ["cup"] = "∪", ["cap"] = "∩", ["forall"] = "∀", ["exists"] = "∃",
+        ["emptyset"] = "∅", ["oplus"] = "⊕", ["otimes"] = "⊗",
+        ["int"] = "∫", ["iint"] = "∬", ["iiint"] = "∭", ["oint"] = "∮",
+        ["sum"] = "∑", ["prod"] = "∏",
+        ["sin"] = "sin", ["cos"] = "cos", ["tan"] = "tan",
+        ["sinh"] = "sinh", ["cosh"] = "cosh", ["tanh"] = "tanh",
+        ["sec"] = "sec", ["csc"] = "csc", ["cot"] = "cot",
+        ["log"] = "log", ["ln"] = "ln", ["exp"] = "exp",
+        ["lim"] = "lim", ["max"] = "max", ["min"] = "min",
+        ["sup"] = "sup", ["inf"] = "inf", ["det"] = "det",
+        ["arg"] = "arg", ["ker"] = "ker", ["dim"] = "dim",
+        ["mod"] = "mod", ["deg"] = "deg", ["gcd"] = "gcd",
+    };
 
-        foreach (var (key, value) in map)
-            text = text.Replace(key, value);
-        return text;
-    }
+    private static string GreekAndOps(string text) =>
+        CommandTokenRegex().Replace(text, m =>
+            CommandMap.TryGetValue(m.Groups[1].Value, out var replacement) ? replacement : m.Value);
 
     private static string StripBraces(string text) =>
         text.StartsWith('{') && text.EndsWith('}') ? text[1..^1] : text;
@@ -464,6 +485,9 @@ public static partial class ChatLatexHtml
 
     [GeneratedRegex(@"_(\{[^{}]+\}|[A-Za-z0-9])")]
     private static partial Regex SubRegex();
+
+    [GeneratedRegex(@"\\([A-Za-z]+)")]
+    private static partial Regex CommandTokenRegex();
 
     [GeneratedRegex(@"\\[A-Za-z]+")]
     private static partial Regex LeftoverCommandRegex();

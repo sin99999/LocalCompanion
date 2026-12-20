@@ -129,7 +129,7 @@ public static partial class ChatD2Diagram
                 .Append("\" width=\"").Append(nodeW).Append("\" height=\"").Append(nodeH)
                 .Append("\" rx=\"10\" fill=\"").Append(fill)
                 .Append("\" stroke=\"currentColor\" stroke-width=\"1.2\"/>");
-            AppendLabel(sb, p.X + nodeW / 2, p.Y, PlainMathLabel(node.Label));
+            AppendLabel(sb, p.X + nodeW / 2, p.Y, PlainMathLabel(node.Label), TextColorFor(fill));
         }
 
         sb.Append("</svg>");
@@ -390,7 +390,7 @@ public static partial class ChatD2Diagram
         return "#e8eef5";
     }
 
-    private static void AppendLabel(StringBuilder sb, int cx, int y, string label)
+    private static void AppendLabel(StringBuilder sb, int cx, int y, string label, string textColor)
     {
         var lines = WrapLabel(label);
         var startY = lines.Count switch
@@ -399,7 +399,7 @@ public static partial class ChatD2Diagram
             2 => y + 32,
             _ => y + 24,
         };
-        sb.Append("<text text-anchor=\"middle\" font-size=\"12\" fill=\"#1a1a1a\">");
+        sb.Append("<text text-anchor=\"middle\" font-size=\"12\" fill=\"").Append(textColor).Append("\">");
         for (var i = 0; i < lines.Count; i++)
         {
             sb.Append("<tspan x=\"").Append(cx).Append("\" y=\"").Append(startY + i * 15).Append("\">")
@@ -408,6 +408,37 @@ public static partial class ChatD2Diagram
 
         sb.Append("</text>");
     }
+
+    private static string TextColorFor(string hexFill)
+    {
+        if (hexFill.Length == 4 && hexFill[0] == '#')
+        {
+            var r = HexVal(hexFill[1]) * 17;
+            var g = HexVal(hexFill[2]) * 17;
+            var b = HexVal(hexFill[3]) * 17;
+            return IsDark(r, g, b) ? "#ffffff" : "#1a1a1a";
+        }
+        if (hexFill.Length == 7 && hexFill[0] == '#')
+        {
+            var r = HexVal(hexFill[1]) * 16 + HexVal(hexFill[2]);
+            var g = HexVal(hexFill[3]) * 16 + HexVal(hexFill[4]);
+            var b = HexVal(hexFill[5]) * 16 + HexVal(hexFill[6]);
+            return IsDark(r, g, b) ? "#ffffff" : "#1a1a1a";
+        }
+
+        return "#1a1a1a";
+    }
+
+    private static bool IsDark(int r, int g, int b) =>
+        0.299 * r + 0.587 * g + 0.114 * b < 128;
+
+    private static int HexVal(char ch) => ch switch
+    {
+        >= '0' and <= '9' => ch - '0',
+        >= 'a' and <= 'f' => ch - 'a' + 10,
+        >= 'A' and <= 'F' => ch - 'A' + 10,
+        _ => 15,
+    };
 
     private static List<string> WrapLabel(string label)
     {
@@ -461,7 +492,7 @@ public static partial class ChatD2Diagram
     [GeneratedRegex(@";(?=\s*[A-Za-z])")]
     private static partial Regex StatementBreakRegex();
 
-    [GeneratedRegex(@"(?<!\n)style\s+", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<!\n)(?:(?<=px|em|#[0-9A-Fa-f]{3,8}|[\s,;\]})])|(?<![A-Za-z0-9_]))style\s+", RegexOptions.IgnoreCase)]
     private static partial Regex StyleBreakRegex();
 
     [GeneratedRegex(@"(?<!\n)subgraph\s+", RegexOptions.IgnoreCase)]
@@ -485,7 +516,7 @@ public static partial class ChatD2Diagram
     [GeneratedRegex(@"(?<![A-Za-z0-9_])([A-Za-z][\w]*\[)")]
     private static partial Regex NodeDeclBreakRegex();
 
-    [GeneratedRegex(@"(?<![\nA-Za-z0-9_])([A-Za-z][\w]*(?:\[[^\]]*])?(?::::[\w]+)?)(?=\s*-+>)")]
+    [GeneratedRegex(@"(?<![\nA-Za-z0-9_:])([A-Za-z][\w]*(?:\[[^\]]*])?(?::::[\w]+)?)(?=\s*-+>)")]
     private static partial Regex NodeBreakRegex();
 
     [GeneratedRegex(@"^graph\s+(TD|LR|TB|RL|BT)(?=[A-Za-z\[({])", RegexOptions.IgnoreCase)]

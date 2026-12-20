@@ -192,4 +192,28 @@ public sealed class ChatD2DiagramTests
         Assert.DoesNotContain("style symptom", html, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("同様の原因", html, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void ToSvg_WordContainingStyleInsideLabel_StaysIntact()
+    {
+        var svg = ChatD2Diagram.ToSvg("A[\"lifestyle guide\"] -> B[\"end\"]");
+
+        Assert.Contains("<svg", svg, StringComparison.Ordinal);
+        Assert.Contains("lifestyle guide", svg, StringComparison.Ordinal);
+        Assert.Contains("end", svg, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ToSvg_ClassBeforeArrow_AppliesFillWithoutFakeNode()
+    {
+        var svg = ChatD2Diagram.ToSvg(
+            """
+            style dark fill:#111111
+            A["暗い"]:::dark -> B["次"]
+            """);
+
+        Assert.Contains("#111111", svg, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("#ffffff", svg, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(">dark<", svg, StringComparison.Ordinal);
+    }
 }
