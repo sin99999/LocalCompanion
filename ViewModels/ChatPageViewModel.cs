@@ -29,6 +29,7 @@ public partial class ChatPageViewModel : ObservableObject
     private bool _suppressCharacterChangeReset;
     private string? _syncedCharacterFileName;
     private CancellationTokenSource? _sendCts;
+    private long _sendStartedTickMs;
     private CancellationTokenSource? _selfImproveCts;
     private Exception? _lastErrorException;
     private readonly SemaphoreSlim _sessionFinalizeGate = new(1, 1);
@@ -628,6 +629,7 @@ public partial class ChatPageViewModel : ObservableObject
 
         RunOnUi(() =>
         {
+            Volatile.Write(ref _sendStartedTickMs, Environment.TickCount64);
             IsBusy = true;
             NotifySendStopButtonLabelChanged();
             var mayFetchWeb = ChatMessageUrlExtractor.Extract(message, 1).Count > 0
@@ -651,8 +653,12 @@ public partial class ChatPageViewModel : ObservableObject
         ChatLineViewModel? assistantLine = null;
         string? replyText = null;
         var replyAcc = new StringBuilder();
-        _sendCts?.Cancel();
-        _sendCts?.Dispose();
+        if (_sendCts is not null)
+        {
+            StartupLog.Write($"chat stop requested reason={ChatStopReason.NewSend} elapsed_ms={ElapsedSinceSendStartMs()}");
+            _sendCts.Cancel();
+            _sendCts.Dispose();
+        }
         _sendCts = new CancellationTokenSource();
         var sendCt = _sendCts.Token;
 
@@ -780,6 +786,7 @@ public partial class ChatPageViewModel : ObservableObject
         }
         catch (OperationCanceledException) when (sendCt.IsCancellationRequested)
         {
+            StartupLog.Write($"chat cancelled elapsed_ms={ElapsedSinceSendStartMs()} has_reply={replyAcc.Length > 0}");
             var loc = LocalizationService.Instance;
             var presetKey = CharacterPresetService.ResolveSessionPresetKey(_characters.GetActivePresetFileName());
             if (UseHistory && !string.IsNullOrWhiteSpace(sessionId))
@@ -829,6 +836,7 @@ public partial class ChatPageViewModel : ObservableObject
         {
             await RunOnUiAsync(() =>
             {
+                Volatile.Write(ref _sendStartedTickMs, 0);
                 IsBusy = false;
                 NotifySendStopButtonLabelChanged();
                 SendCommand.NotifyCanExecuteChanged();
@@ -933,6 +941,8 @@ public partial class ChatPageViewModel : ObservableObject
     /// <summary>ウィンドウクローズ時に送信・提案を止める（llama Kill 前）。</summary>
     public void CancelBackgroundWorkOnClose()
     {
+        if (_sendCts is not null)
+            StartupLog.Write($"chat stop requested reason={ChatStopReason.WindowClosing} elapsed_ms={ElapsedSinceSendStartMs()}");
         try { _sendCts?.Cancel(); } catch { /* ignore */ }
         try { _selfImproveCts?.Cancel(); } catch { /* ignore */ }
         try { _voicevoxSpeech.Cancel(); } catch { /* ignore */ }
@@ -982,10 +992,32 @@ public partial class ChatPageViewModel : ObservableObject
     }
 
     [RelayCommand(CanExecute = nameof(CanStopGeneration))]
-    private void StopGeneration()
+    private void StopGeneration() => TryStopGeneration(ChatStopReason.ButtonClick);
+
+    public bool TryStopGeneration(ChatStopReason reason)
     {
+        if (!IsBusy)
+            return false;
+
+        var started = Volatile.Read(ref _sendStartedTickMs);
+        var now = Environment.TickCount64;
+        var elapsed = started > 0 ? Math.Max(0, now - started) : -1;
+        if (ChatStopGuard.ShouldIgnoreAccidentalStop(reason, started, now))
+        {
+            StartupLog.Write($"chat stop ignored reason={reason} elapsed_ms={elapsed}");
+            return false;
+        }
+
+        StartupLog.Write($"chat stop requested reason={reason} elapsed_ms={elapsed}");
         _sendCts?.Cancel();
         _voicevoxSpeech.Cancel();
+        return true;
+    }
+
+    private long ElapsedSinceSendStartMs()
+    {
+        var started = Volatile.Read(ref _sendStartedTickMs);
+        return started > 0 ? Math.Max(0, Environment.TickCount64 - started) : -1;
     }
 
     public string SendStopButtonLabel =>

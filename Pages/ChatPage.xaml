@@ -125,11 +125,13 @@
                     </ItemsControl.ItemsPanel>
                 </ItemsControl>
 
+                <!-- 送信直後の無効化でフォーカスが停止ボタンへ移動し、Enter 連打で即停止するのを防ぐ -->
                 <TextBox
                     x:Name="InputBox"
                     Grid.Row="1"
                     AcceptsReturn="True"
                     AllowDrop="True"
+                    AllowFocusWhenDisabled="True"
                     AutomationProperties.Name="{x:Bind ViewModel.UiInputPlaceholder, Mode=OneWay}"
                     Background="Transparent"
                     BorderThickness="0"

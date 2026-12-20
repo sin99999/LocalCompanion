@@ -731,16 +731,14 @@ public sealed partial class ChatPage : Page
             return;
 
         e.Handled = true;
-        if (ViewModel.StopGenerationCommand.CanExecute(null))
-            ViewModel.StopGenerationCommand.Execute(null);
+        ViewModel.TryStopGeneration(ChatStopReason.EscapeKey);
     }
 
     private void OnSendOrStopClick(object sender, RoutedEventArgs e)
     {
         if (ViewModel.IsBusy)
         {
-            if (ViewModel.StopGenerationCommand.CanExecute(null))
-                ViewModel.StopGenerationCommand.Execute(null);
+            ViewModel.TryStopGeneration(ChatStopReason.ButtonClick);
             return;
         }
 
