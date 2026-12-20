@@ -323,11 +323,17 @@ public static class LlamaServerNativeHost
         return LlamaLaunchPolicy.RemoveCpuMoeArgs(args);
     }
 
+    private const long MaxLlamaLogBytes = 2L * 1024 * 1024;
+
     private static string ReadQuiet(string path)
     {
         try
         {
-            return File.Exists(path) ? File.ReadAllText(path) : "";
+            if (!File.Exists(path))
+                return "";
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var reader = new StreamReader(fs, System.Text.Encoding.UTF8);
+            return reader.ReadToEnd();
         }
         catch
         {
@@ -349,8 +355,9 @@ public static class LlamaServerNativeHost
 
     private static int? StartLlamaProcess(string exe, List<string> args, string workDir, string logFile)
     {
-        try { if (File.Exists(logFile)) File.Delete(logFile); } catch { /* ignore */ }
         var errLog = logFile + ".err";
+        try { if (File.Exists(logFile)) File.Delete(logFile); } catch { /* ignore */ }
+        try { if (File.Exists(errLog)) File.Delete(errLog); } catch { /* ignore */ }
 
         try
         {
@@ -372,25 +379,8 @@ public static class LlamaServerNativeHost
 
             ChildProcessJob.Assign(proc);
 
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    var lines = await proc.StandardOutput.ReadToEndAsync();
-                    await File.WriteAllTextAsync(logFile, lines);
-                }
-                catch { /* ignore */ }
-            });
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    var err = await proc.StandardError.ReadToEndAsync();
-                    if (!string.IsNullOrEmpty(err))
-                        await File.AppendAllTextAsync(errLog, err);
-                }
-                catch { /* ignore */ }
-            });
+            _ = Task.Run(() => PumpStreamToFileAsync(proc.StandardOutput, logFile));
+            _ = Task.Run(() => PumpStreamToFileAsync(proc.StandardError, errLog));
             return proc.Id;
         }
         catch
@@ -467,14 +457,50 @@ public static class LlamaServerNativeHost
 
     private static void TailLog(string logFile)
     {
-        if (!File.Exists(logFile))
+        var content = ReadQuiet(logFile);
+        if (string.IsNullOrEmpty(content))
             return;
         try
         {
-            var lines = File.ReadAllLines(logFile);
+            var lines = content.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
             foreach (var line in lines.TakeLast(15))
                 NativeLog.Write(line);
         }
         catch { /* ignore */ }
+    }
+
+    private static async Task PumpStreamToFileAsync(StreamReader reader, string path)
+    {
+        try
+        {
+            using var fs = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.ReadWrite);
+            using var writer = new StreamWriter(fs, new System.Text.UTF8Encoding(false)) { AutoFlush = true };
+            long written = 0;
+            var truncated = false;
+
+            while (true)
+            {
+                var line = await reader.ReadLineAsync().ConfigureAwait(false);
+                if (line is null)
+                    break;
+                if (truncated)
+                    continue;
+
+                var lineBytes = System.Text.Encoding.UTF8.GetByteCount(line) + 2L;
+                if (written + lineBytes > MaxLlamaLogBytes)
+                {
+                    await writer.WriteLineAsync("... [log truncated]").ConfigureAwait(false);
+                    truncated = true;
+                    continue;
+                }
+
+                await writer.WriteLineAsync(line).ConfigureAwait(false);
+                written += lineBytes;
+            }
+        }
+        catch
+        {
+            /* ignore log pump failures */
+        }
     }
 }

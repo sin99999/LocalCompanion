@@ -110,6 +110,17 @@ public sealed class ChatPromptAssemblerTests
         Assert.Equal(1, CountOf(text, "Reply language"));
     }
 
+    [Fact]
+    public void BuildCoreParts_RuntimeSelfNote_IncludedOnlyWhenSet()
+    {
+        Assert.DoesNotContain("【このアプリの実行構成", string.Join("\n\n", ChatPromptAssembler.BuildCoreParts(Context())));
+
+        var withNote = Context() with { RuntimeSelfNote = "【このアプリの実行構成（事実）】\n- Julia-1" };
+        var text = string.Join("\n\n", ChatPromptAssembler.BuildCoreParts(withNote));
+        Assert.Contains("【このアプリの実行構成（事実）】", text);
+        Assert.Contains("Julia-1", text);
+    }
+
     private static int CountOf(string text, string needle)
     {
         var count = 0;

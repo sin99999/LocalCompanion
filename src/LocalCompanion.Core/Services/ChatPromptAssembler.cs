@@ -13,7 +13,8 @@ internal sealed record ChatPromptContext(
     bool HasImage,
     bool Japanese,
     string UserMessage,
-    int MaxReplyChars);
+    int MaxReplyChars,
+    string? RuntimeSelfNote = null);
 
 /// <summary>
 /// システムプロンプトの組み立て。今のターンに関係する部品だけ載せ、返答言語の指示は最後に 1 回だけ置く。
@@ -69,6 +70,8 @@ internal static class ChatPromptAssembler
             parts.Add(ChatSystemPromptTexts.ModelMismatchLine(runtime.SelectedModelFileName ?? "", runtime.LoadedModelFileName ?? "", ja));
         if (!string.IsNullOrWhiteSpace(runtime.MmprojWarning))
             parts.Add(runtime.MmprojWarning);
+        if (!string.IsNullOrWhiteSpace(ctx.RuntimeSelfNote))
+            parts.Add(ctx.RuntimeSelfNote);
 
         if (ctx.HasAttachment)
             parts.Add(ChatSystemPromptTexts.AttachmentInstruction(ja));

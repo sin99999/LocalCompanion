@@ -157,7 +157,7 @@ public sealed class LlamaLaunchPolicyTests
 
         Assert.Equal("plenty-draft", decision.ProfileName);
         Assert.Equal(
-            ["-md", draft.FullPath, "--spec-draft-n-max", "8"],
+            ["-md", draft.FullPath, "--spec-draft-n-max", "8", "--spec-type", "draft-simple"],
             decision.ExtraArgs);
     }
 
@@ -181,6 +181,49 @@ public sealed class LlamaLaunchPolicyTests
 
         Assert.Equal("plenty", decision.ProfileName);
         Assert.DoesNotContain("-md", decision.ExtraArgs);
+    }
+
+    [Fact]
+    public void Build_PlentyWithDraft_LegacyCli_OmitsDraftSimpleSpecType()
+    {
+        var draft = new LlamaDraftCandidate(
+            @"D:\models\gemma-4-E2B-it-draft.gguf",
+            "gemma-4-E2B-it-draft.gguf",
+            Gb(3));
+
+        var decision = LlamaLaunchPolicy.Build(
+            enabled: true,
+            Gpu(vramGb: 24),
+            Moe26B,
+            modelSizeGb: 15,
+            modelSizeBytes: Gb(15),
+            hasUsableGpu: true,
+            [draft],
+            new LlamaDraftCliSupport(true, LlamaDraftMaxFlag.SpecNMax, SupportsDraftSimpleSpecType: false));
+
+        Assert.Equal(
+            ["-md", draft.FullPath, "--spec-draft-n-max", "8"],
+            decision.ExtraArgs);
+    }
+
+    [Fact]
+    public void Build_MtpModelWithDraft_OmitsDraftSimpleSpecType()
+    {
+        var draft = new LlamaDraftCandidate(
+            @"D:\models\qwen-draft.gguf",
+            "qwen-draft.gguf",
+            Gb(1));
+
+        var decision = LlamaLaunchPolicy.Build(
+            enabled: true,
+            Gpu(vramGb: 24),
+            "qwen-MTP-Q4_K_M.gguf",
+            modelSizeGb: 6,
+            modelSizeBytes: Gb(6),
+            hasUsableGpu: true,
+            [draft]);
+
+        Assert.DoesNotContain("draft-simple", decision.ExtraArgs);
     }
 
     [Fact]

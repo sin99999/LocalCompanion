@@ -17,6 +17,26 @@ public sealed class LlamaDraftCliTests
         --draft-max N                           number of tokens to draft (default: 16)
         """;
 
+    private const string CurrentHelp = """
+        --spec-draft-n-max N                    number of tokens to draft for speculative decoding (default: 3)
+        --spec-draft-model, -md, --model-draft FNAME
+                                                draft model for speculative decoding (default: unused)
+        --spec-type none,draft-simple,draft-eagle3,draft-mtp
+                                                comma-separated list of types of speculative decoding to use (default: none)
+        --draft, --draft-n, --draft-max N       the argument has been removed. use --spec-draft-n-max or
+                                                --spec-ngram-mod-n-max
+        """;
+
+    [Fact]
+    public void ParseHelp_CurrentLlama_EnablesDraftSimpleSpecType()
+    {
+        var support = LlamaDraftCli.ParseHelp(CurrentHelp);
+
+        Assert.True(support.CanAttachModel);
+        Assert.Equal(LlamaDraftMaxFlag.SpecNMax, support.MaxFlag);
+        Assert.True(support.SupportsDraftSimpleSpecType);
+    }
+
     [Fact]
     public void ParseHelp_NewLlama_UsesSpecDraftNMax()
     {
@@ -25,6 +45,7 @@ public sealed class LlamaDraftCliTests
         Assert.True(support.CanAttachModel);
         Assert.Equal(LlamaDraftMaxFlag.SpecNMax, support.MaxFlag);
         Assert.Equal("--spec-draft-n-max", support.MaxTokensArg);
+        Assert.False(support.SupportsDraftSimpleSpecType);
     }
 
     [Fact]
@@ -60,11 +81,26 @@ public sealed class LlamaDraftCliTests
             "-m", "main.gguf",
             "-md", "draft.gguf",
             "--spec-draft-n-max", "8",
+            "--spec-type", "draft-simple",
             "-c", "4096",
         };
 
         Assert.True(LlamaDraftCli.RemoveDraftArgs(args));
         Assert.Equal(["-m", "main.gguf", "-c", "4096"], args);
         Assert.False(LlamaDraftCli.RemoveDraftArgs(args));
+    }
+
+    [Fact]
+    public void RemoveDraftArgs_KeepsDraftMtpSpecType()
+    {
+        var args = new List<string>
+        {
+            "-m", "main-mtp.gguf",
+            "--spec-type", "draft-mtp",
+            "-c", "4096",
+        };
+
+        Assert.False(LlamaDraftCli.RemoveDraftArgs(args));
+        Assert.Equal(["-m", "main-mtp.gguf", "--spec-type", "draft-mtp", "-c", "4096"], args);
     }
 }

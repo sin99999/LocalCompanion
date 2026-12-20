@@ -66,6 +66,8 @@ internal static class LlamaLaunchPolicy
             args.AddRange(["-md", draft.Value.FullPath]);
             if (cli.MaxTokensArg is string maxFlag)
                 args.AddRange([maxFlag, DraftMaxTokens.ToString()]);
+            if (cli.SupportsDraftSimpleSpecType && !LlamaMtpSupport.ShouldEnable(modelFileName))
+                args.AddRange(["--spec-type", "draft-simple"]);
         }
 
         return new LlamaLaunchDecision(BuildProfileName(band, moe, kv, draft is not null), args);

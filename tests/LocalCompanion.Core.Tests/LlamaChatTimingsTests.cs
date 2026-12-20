@@ -50,4 +50,37 @@ public sealed class LlamaChatTimingsTests
     {
         Assert.Equal("12.3", LlamaChatTimings.FormatTokPerSec(12.34));
     }
+
+    [Fact]
+    public void TryReadTurnTimings_ReadsDraftAndTokenCounts()
+    {
+        using var doc = JsonDocument.Parse(
+            """{"timings":{"cache_n":120,"prompt_n":45,"predicted_n":80,"predicted_per_second":61.24,"draft_n":32,"draft_n_accepted":19}}""");
+
+        var timings = LlamaChatTimings.TryReadTurnTimings(doc.RootElement);
+
+        Assert.NotNull(timings);
+        Assert.Equal(120, timings.Value.CacheTokens);
+        Assert.Equal(45, timings.Value.PromptTokens);
+        Assert.Equal(80, timings.Value.PredictedTokens);
+        Assert.Equal(61.24, timings.Value.PredictedPerSecond);
+        Assert.Equal(32, timings.Value.DraftTokens);
+        Assert.Equal(19, timings.Value.DraftAcceptedTokens);
+    }
+
+    [Fact]
+    public void FormatSummaryLog_IncludesAvailableFieldsOnly()
+    {
+        var full = new LlamaTurnTimings(120, 45, 80, 61.24, 32, 19);
+        Assert.Equal(
+            "chat timing ms=2410 tok_s=61.2 prompt=45 cache=120 predicted=80 draft=19/32",
+            LlamaChatTimings.FormatSummaryLog(2410, full));
+
+        var partial = new LlamaTurnTimings(null, 10, null, 20.0, null, null);
+        Assert.Equal(
+            "chat timing ms=500 tok_s=20.0 prompt=10",
+            LlamaChatTimings.FormatSummaryLog(500, partial));
+
+        Assert.Equal("chat timing ms=123", LlamaChatTimings.FormatSummaryLog(123, null));
+    }
 }

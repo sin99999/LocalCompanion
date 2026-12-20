@@ -3,9 +3,58 @@ using System.Text.Json;
 
 namespace LocalCompanion.Services.LlamaNative;
 
-/// <summary>llama-server の SSE / JSON から生成 tok/s を拾う。</summary>
+/// <summary>llama-server の SSE / JSON から生成 tok/s とターン計測値を拾う。</summary>
+internal readonly record struct LlamaTurnTimings(
+    int? CacheTokens,
+    int? PromptTokens,
+    int? PredictedTokens,
+    double? PredictedPerSecond,
+    int? DraftTokens,
+    int? DraftAcceptedTokens);
+
 internal static class LlamaChatTimings
 {
+    internal static LlamaTurnTimings? TryReadTurnTimings(JsonElement root)
+    {
+        if (!TryGetTimings(root, out var timings))
+            return null;
+
+        var cache = TryNonNegativeCount(timings, "cache_n", out var c) ? c : (int?)null;
+        var prompt = TryNonNegativeCount(timings, "prompt_n", out var p) ? p : (int?)null;
+        var predicted = TryNonNegativeCount(timings, "predicted_n", out var n) ? n : (int?)null;
+        var pps = TryReadPredictedPerSecond(root);
+        var draft = TryNonNegativeCount(timings, "draft_n", out var d) ? d : (int?)null;
+        var accepted = TryNonNegativeCount(timings, "draft_n_accepted", out var a) ? a : (int?)null;
+
+        if (cache is null && prompt is null && predicted is null && pps is null && draft is null && accepted is null)
+            return null;
+
+        return new LlamaTurnTimings(cache, prompt, predicted, pps, draft, accepted);
+    }
+
+    internal static string FormatSummaryLog(long elapsedMs, LlamaTurnTimings? timings)
+    {
+        var parts = new List<string>(6)
+        {
+            $"chat timing ms={Math.Max(0, elapsedMs)}"
+        };
+        if (timings is { } t)
+        {
+            if (t.PredictedPerSecond is { } pps)
+                parts.Add($"tok_s={FormatTokPerSec(pps)}");
+            if (t.PromptTokens is { } prompt)
+                parts.Add($"prompt={prompt}");
+            if (t.CacheTokens is { } cache)
+                parts.Add($"cache={cache}");
+            if (t.PredictedTokens is { } predicted)
+                parts.Add($"predicted={predicted}");
+            if (t.DraftTokens is { } draft && t.DraftAcceptedTokens is { } accepted)
+                parts.Add($"draft={accepted}/{draft}");
+        }
+
+        return string.Join(' ', parts);
+    }
+
     internal static int? TryReadContextTokens(JsonElement root)
     {
         if (!TryGetTimings(root, out var timings))

@@ -1252,6 +1252,8 @@ public sealed class ChatService
             }
         }
 
+        var runtimeSelfNote = RuntimeSelfInfo.TryBuildFromToolsDirectory(
+            userMessage, AppPaths.Current.ToolsDirectory, LayaSidecar.IsReady, japaneseReply);
         var context = new ChatPromptContext(
             isCharacter,
             profile,
@@ -1262,7 +1264,8 @@ public sealed class ChatService
             hasImage,
             japaneseReply,
             userMessage,
-            _opt.MaxReplyChars);
+            _opt.MaxReplyChars,
+            runtimeSelfNote);
         var parts = ChatPromptAssembler.BuildCoreParts(context);
         var priorFailures = FailedAttemptNotes.FormatForPrompt(
             _failedAttempts.List(sessionPresetKey),
@@ -1795,7 +1798,10 @@ public sealed class ChatService
         var plan = RagQueryPlanner.Plan(currentMessage, previousUserMessage);
         var mode = RagConversationGate.Resolve(plan, currentMessage);
         if (mode == RagConversationMode.Skip)
+        {
+            StartupLog.Write("rag mode=Skip");
             return (null, mode);
+        }
         mode = JuliaRoutePolicy.ApplyToNotes(mode, juliaChoice, askedJulia);
         if (!askedJulia && mode == RagConversationMode.Probe)
             mode = await LayaSidecar.TryUpgradeProbeAsync(currentMessage, ct);
@@ -1807,10 +1813,35 @@ public sealed class ChatService
             return (new RagSearchResult(Array.Empty<RagSearchHit>(), plan, SearchFailed: true), mode);
         }
 
-        if (mode is RagConversationMode.SoftTopic or RagConversationMode.RiskCaution)
+        var rawCount = result.Hits.Count;
+        result = RagConversationGate.ApplyHitPolicy(result, currentMessage, mode);
+        var policyCount = result.Hits.Count;
+
+        if (mode is RagConversationMode.SoftTopic or RagConversationMode.RiskCaution && result.Hits.Count > 0)
             result = await RagJuliaHitFilter.ApplyAsync(result, ct);
 
-        return (RagConversationGate.ApplyHitPolicy(result, currentMessage, mode), mode);
+        LogRagOutcome(mode, rawCount, policyCount, result.Hits);
+        return (result, mode);
+    }
+
+    private static void LogRagOutcome(
+        RagConversationMode mode,
+        int rawCount,
+        int policyCount,
+        IReadOnlyList<RagSearchHit> finalHits)
+    {
+        if (finalHits.Count == 0)
+        {
+            StartupLog.Write($"rag mode={mode} raw={rawCount} policy={policyCount} final=0");
+            return;
+        }
+
+        var names = finalHits
+            .Select(h => Path.GetFileName(h.Source))
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(5);
+        StartupLog.Write($"rag mode={mode} raw={rawCount} policy={policyCount} final={finalHits.Count} [{string.Join(", ", names)}]");
     }
 
     /// <summary>俯瞰は LLM を予算内で何度か呼ぶので、その予算＋余裕まで待つ。</summary>

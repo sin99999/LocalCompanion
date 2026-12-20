@@ -9,9 +9,13 @@ internal enum LlamaDraftMaxFlag
     LegacyDraftMax,
 }
 
-internal readonly record struct LlamaDraftCliSupport(bool CanAttachModel, LlamaDraftMaxFlag MaxFlag)
+internal readonly record struct LlamaDraftCliSupport(
+    bool CanAttachModel,
+    LlamaDraftMaxFlag MaxFlag,
+    bool SupportsDraftSimpleSpecType = false)
 {
-    internal static LlamaDraftCliSupport AssumeCurrent { get; } = new(true, LlamaDraftMaxFlag.SpecNMax);
+    internal static LlamaDraftCliSupport AssumeCurrent { get; } =
+        new(true, LlamaDraftMaxFlag.SpecNMax, SupportsDraftSimpleSpecType: true);
 
     internal static LlamaDraftCliSupport None { get; } = new(false, LlamaDraftMaxFlag.None);
 
@@ -75,11 +79,14 @@ internal static class LlamaDraftCli
         if (!canAttach)
             return LlamaDraftCliSupport.None;
 
+        var supportsDraftSimple = HasLiveOption(helpText, "--spec-type")
+            && helpText.Contains("draft-simple", StringComparison.OrdinalIgnoreCase);
+
         if (HasLiveOption(helpText, "--spec-draft-n-max"))
-            return new LlamaDraftCliSupport(true, LlamaDraftMaxFlag.SpecNMax);
+            return new LlamaDraftCliSupport(true, LlamaDraftMaxFlag.SpecNMax, supportsDraftSimple);
         if (HasLiveOption(helpText, "--draft-max"))
-            return new LlamaDraftCliSupport(true, LlamaDraftMaxFlag.LegacyDraftMax);
-        return new LlamaDraftCliSupport(true, LlamaDraftMaxFlag.None);
+            return new LlamaDraftCliSupport(true, LlamaDraftMaxFlag.LegacyDraftMax, supportsDraftSimple);
+        return new LlamaDraftCliSupport(true, LlamaDraftMaxFlag.None, supportsDraftSimple);
     }
 
     internal static bool LooksLikeCliArgRejected(string logText)
@@ -108,6 +115,15 @@ internal static class LlamaDraftCli
         var i = 0;
         while (i < args.Count)
         {
+            if (string.Equals(args[i], "--spec-type", StringComparison.OrdinalIgnoreCase)
+                && i + 1 < args.Count
+                && string.Equals(args[i + 1], "draft-simple", StringComparison.OrdinalIgnoreCase))
+            {
+                args.RemoveRange(i, 2);
+                removed = true;
+                continue;
+            }
+
             if (!flags.Contains(args[i]))
             {
                 i++;

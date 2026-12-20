@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
@@ -206,6 +207,7 @@ public sealed class LlamaServerClient
         {
             Content = new StringContent(JsonSerializer.Serialize(body, JsonOpts), Encoding.UTF8, "application/json")
         };
+        var clock = Stopwatch.StartNew();
         HttpResponseMessage res;
         string raw;
         try
@@ -233,6 +235,7 @@ public sealed class LlamaServerClient
 
         using var json = JsonDocument.Parse(raw);
         var root = json.RootElement;
+        StartupLog.Write(LlamaChatTimings.FormatSummaryLog(clock.ElapsedMilliseconds, LlamaChatTimings.TryReadTurnTimings(root)));
         if (root.TryGetProperty("choices", out var choices) && choices.GetArrayLength() > 0)
         {
             var choice = choices[0];
@@ -289,6 +292,7 @@ public sealed class LlamaServerClient
             Content = new StringContent(JsonSerializer.Serialize(body, JsonOpts), Encoding.UTF8, "application/json")
         };
 
+        var clock = Stopwatch.StartNew();
         using var res = await SendChatStreamRequestAsync(req, ct);
 
         if (!res.IsSuccessStatusCode)
@@ -302,67 +306,78 @@ public sealed class LlamaServerClient
 
         await using var stream = await res.Content.ReadAsStreamAsync(ct);
         using var reader = new StreamReader(stream);
+        LlamaTurnTimings? lastTimings = null;
 
-        while (true)
+        try
         {
-            ct.ThrowIfCancellationRequested();
-            var line = await reader.ReadLineAsync(ct);
-            if (line is null)
-                break;
-            if (!line.StartsWith("data: ", StringComparison.Ordinal)) continue;
-            var payload = line[6..].Trim();
-            if (payload == "[DONE]") break;
-
-            JsonDocument? json = null;
-            try
+            while (true)
             {
-                json = JsonDocument.Parse(payload);
-                var root = json.RootElement;
-                var tok = LlamaChatTimings.TryReadPredictedPerSecond(root);
-                if (tok is not null)
-                    yield return new LlamaStreamPiece("timings", LlamaChatTimings.FormatTokPerSec(tok.Value));
-                var contextTokens = LlamaChatTimings.TryReadContextTokens(root);
-                if (contextTokens is not null)
-                    yield return new LlamaStreamPiece("context", contextTokens.Value.ToString(CultureInfo.InvariantCulture));
-                if (root.TryGetProperty("error", out var err))
-                {
-                    var message = err.TryGetProperty("message", out var errMsg) ? errMsg.GetString() : null;
-                    throw new InvalidOperationException(message ?? "llama-server error");
-                }
-                if (!root.TryGetProperty("choices", out var choices) || choices.GetArrayLength() == 0) continue;
-                var delta = choices[0].TryGetProperty("delta", out var d) ? d : default;
-                if (delta.ValueKind == JsonValueKind.Undefined) continue;
+                ct.ThrowIfCancellationRequested();
+                var line = await reader.ReadLineAsync(ct);
+                if (line is null)
+                    break;
+                if (!line.StartsWith("data: ", StringComparison.Ordinal)) continue;
+                var payload = line[6..].Trim();
+                if (payload == "[DONE]") break;
 
-                if (delta.TryGetProperty("reasoning_content", out var r))
+                JsonDocument? json = null;
+                try
                 {
-                    var rt = ReadContentElement(r);
-                    if (!string.IsNullOrWhiteSpace(rt))
-                        yield return new LlamaStreamPiece("reasoning", rt);
+                    json = JsonDocument.Parse(payload);
+                    var root = json.RootElement;
+                    var parsedTimings = LlamaChatTimings.TryReadTurnTimings(root);
+                    if (parsedTimings is not null)
+                        lastTimings = parsedTimings;
+                    var tok = parsedTimings?.PredictedPerSecond ?? LlamaChatTimings.TryReadPredictedPerSecond(root);
+                    if (tok is not null)
+                        yield return new LlamaStreamPiece("timings", LlamaChatTimings.FormatTokPerSec(tok.Value));
+                    var contextTokens = LlamaChatTimings.TryReadContextTokens(root);
+                    if (contextTokens is not null)
+                        yield return new LlamaStreamPiece("context", contextTokens.Value.ToString(CultureInfo.InvariantCulture));
+                    if (root.TryGetProperty("error", out var err))
+                    {
+                        var message = err.TryGetProperty("message", out var errMsg) ? errMsg.GetString() : null;
+                        throw new InvalidOperationException(message ?? "llama-server error");
+                    }
+                    if (!root.TryGetProperty("choices", out var choices) || choices.GetArrayLength() == 0) continue;
+                    var delta = choices[0].TryGetProperty("delta", out var d) ? d : default;
+                    if (delta.ValueKind == JsonValueKind.Undefined) continue;
+
+                    if (delta.TryGetProperty("reasoning_content", out var r))
+                    {
+                        var rt = ReadContentElement(r);
+                        if (!string.IsNullOrWhiteSpace(rt))
+                            yield return new LlamaStreamPiece("reasoning", rt);
+                    }
+                    if (delta.TryGetProperty("reasoning", out var rr))
+                    {
+                        var rt = ReadContentElement(rr);
+                        if (!string.IsNullOrWhiteSpace(rt))
+                            yield return new LlamaStreamPiece("reasoning", rt);
+                    }
+                    // 一部テンプレ／サーバ版は thinking キーで流す
+                    if (delta.TryGetProperty("thinking", out var th))
+                    {
+                        var rt = ReadContentElement(th);
+                        if (!string.IsNullOrWhiteSpace(rt))
+                            yield return new LlamaStreamPiece("reasoning", rt);
+                    }
+                    if (delta.TryGetProperty("content", out var c))
+                    {
+                        var ctText = ReadContentElement(c);
+                        if (!string.IsNullOrWhiteSpace(ctText))
+                            yield return new LlamaStreamPiece("content", ctText);
+                    }
                 }
-                if (delta.TryGetProperty("reasoning", out var rr))
+                finally
                 {
-                    var rt = ReadContentElement(rr);
-                    if (!string.IsNullOrWhiteSpace(rt))
-                        yield return new LlamaStreamPiece("reasoning", rt);
-                }
-                // 一部テンプレ／サーバ版は thinking キーで流す
-                if (delta.TryGetProperty("thinking", out var th))
-                {
-                    var rt = ReadContentElement(th);
-                    if (!string.IsNullOrWhiteSpace(rt))
-                        yield return new LlamaStreamPiece("reasoning", rt);
-                }
-                if (delta.TryGetProperty("content", out var c))
-                {
-                    var ctText = ReadContentElement(c);
-                    if (!string.IsNullOrWhiteSpace(ctText))
-                        yield return new LlamaStreamPiece("content", ctText);
+                    json?.Dispose();
                 }
             }
-            finally
-            {
-                json?.Dispose();
-            }
+        }
+        finally
+        {
+            StartupLog.Write(LlamaChatTimings.FormatSummaryLog(clock.ElapsedMilliseconds, lastTimings));
         }
     }
 
