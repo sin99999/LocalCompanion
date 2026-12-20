@@ -43,7 +43,7 @@ public static partial class ChatD2Diagram
             t = LeadingDirectionRegex().Replace(t, string.Empty);
         }
         t = StatementBreakRegex().Replace(t, ";\n");
-        t = StyleBreakRegex().Replace(t, "\nstyle ");
+        t = BreakStyleOutsideDelimiters(t);
         t = SubgraphBreakRegex().Replace(t, "\nsubgraph ");
         t = CommentBreakRegex().Replace(t, "\n#");
         t = AfterBracketBreakRegex().Replace(t, "$1\n");
@@ -117,6 +117,14 @@ public static partial class ChatD2Diagram
                 .Append(x2 - 5).Append(',').Append(y2 - 9).Append(' ')
                 .Append(x2 + 5).Append(',').Append(y2 - 9)
                 .Append("\" fill=\"currentColor\"/>");
+            if (!string.IsNullOrWhiteSpace(edge.Label))
+            {
+                var lx = (x1 + x2) / 2;
+                var ly = mid;
+                sb.Append("<text x=\"").Append(lx).Append("\" y=\"").Append(ly - 4)
+                    .Append("\" text-anchor=\"middle\" font-size=\"11\" fill=\"currentColor\">")
+                    .Append(Esc(PlainMathLabel(edge.Label))).Append("</text>");
+            }
         }
 
         foreach (var node in graph.Nodes)
@@ -183,7 +191,7 @@ public static partial class ChatD2Diagram
                 var edge = graph.Edges[i];
                 var from = string.Equals(edge.From, shortNode.Id, StringComparison.Ordinal) ? keep : edge.From;
                 var to = string.Equals(edge.To, shortNode.Id, StringComparison.Ordinal) ? keep : edge.To;
-                graph.Edges[i] = new Edge(from, to);
+                graph.Edges[i] = new Edge(from, to, edge.Label);
             }
 
             graph.Nodes.Remove(shortNode);
@@ -212,14 +220,15 @@ public static partial class ChatD2Diagram
         var edge = EdgeRegex().Match(line);
         if (edge.Success)
         {
+            var (rightTarget, edgeLabel) = SplitEdgeLabel(edge.Groups[2].Value);
             var fromIds = ReadNodeTokens(edge.Groups[1].Value, graph);
-            var toIds = ReadNodeTokens(edge.Groups[2].Value, graph);
+            var toIds = ReadNodeTokens(rightTarget, graph);
             foreach (var from in fromIds)
             {
                 foreach (var to in toIds)
                 {
                     if (from.Length > 0 && to.Length > 0)
-                        graph.Edges.Add(new Edge(from, to));
+                        graph.Edges.Add(new Edge(from, to, edgeLabel));
                 }
             }
 
@@ -478,7 +487,109 @@ public static partial class ChatD2Diagram
         public string Style { get; set; } = style;
     }
 
-    internal readonly record struct Edge(string From, string To);
+    private static string BreakStyleOutsideDelimiters(string text)
+    {
+        var sb = new StringBuilder(text.Length + 16);
+        var inQuote = false;
+        var bracketDepth = 0;
+        var braceDepth = 0;
+        for (var i = 0; i < text.Length; i++)
+        {
+            var ch = text[i];
+            if (ch == '"' && (i == 0 || text[i - 1] != '\\'))
+                inQuote = !inQuote;
+            else if (!inQuote)
+            {
+                if (ch == '[') bracketDepth++;
+                else if (ch == ']' && bracketDepth > 0) bracketDepth--;
+                else if (ch == '{') braceDepth++;
+                else if (ch == '}' && braceDepth > 0) braceDepth--;
+            }
+
+            if (!inQuote && bracketDepth == 0 && braceDepth == 0
+                && i > 0 && text[i - 1] != '\n'
+                && IsStyleKeywordAt(text, i)
+                && ShouldBreakBeforeStyle(text, i))
+            {
+                sb.Append('\n');
+            }
+
+            sb.Append(ch);
+        }
+
+        return sb.ToString();
+    }
+
+    private static bool IsStyleKeywordAt(string text, int index)
+    {
+        const string kw = "style";
+        if (index + kw.Length >= text.Length)
+            return false;
+        if (!text.AsSpan(index, kw.Length).Equals(kw, StringComparison.OrdinalIgnoreCase))
+            return false;
+        return char.IsWhiteSpace(text[index + kw.Length]);
+    }
+
+    private static bool ShouldBreakBeforeStyle(string text, int index)
+    {
+        var prev = text[index - 1];
+        if (prev is ' ' or '\t' or ',' or ';' or ']' or '}' or ')' || !IsAsciiWord(prev))
+            return true;
+        if (index >= 2 && text.AsSpan(index - 2, 2).Equals("px", StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (index >= 2 && text.AsSpan(index - 2, 2).Equals("em", StringComparison.OrdinalIgnoreCase))
+            return true;
+        var hashAt = text.LastIndexOf('#', index - 1);
+        if (hashAt >= 0 && index - hashAt is >= 4 and <= 9)
+        {
+            var hex = text.AsSpan(hashAt + 1, index - hashAt - 1);
+            var allHex = true;
+            foreach (var c in hex)
+            {
+                if (!Uri.IsHexDigit(c)) { allHex = false; break; }
+            }
+            if (allHex)
+                return true;
+        }
+        return false;
+    }
+
+    private static bool IsAsciiWord(char ch) =>
+        char.IsAsciiLetterOrDigit(ch) || ch == '_';
+
+    private static (string Target, string Label) SplitEdgeLabel(string rawRight)
+    {
+        var inQuote = false;
+        var bracketDepth = 0;
+        var braceDepth = 0;
+        var parenDepth = 0;
+        for (var i = 0; i < rawRight.Length; i++)
+        {
+            var ch = rawRight[i];
+            if (ch == '"' && (i == 0 || rawRight[i - 1] != '\\'))
+                inQuote = !inQuote;
+            else if (!inQuote)
+            {
+                if (ch == '[') bracketDepth++;
+                else if (ch == ']' && bracketDepth > 0) bracketDepth--;
+                else if (ch == '{') braceDepth++;
+                else if (ch == '}' && braceDepth > 0) braceDepth--;
+                else if (ch == '(') parenDepth++;
+                else if (ch == ')' && parenDepth > 0) parenDepth--;
+                else if (ch == ':' && bracketDepth == 0 && braceDepth == 0 && parenDepth == 0)
+                {
+                    var prevColon = i > 0 && rawRight[i - 1] == ':';
+                    var nextColon = i + 1 < rawRight.Length && rawRight[i + 1] == ':';
+                    if (!prevColon && !nextColon)
+                        return (rawRight[..i].Trim(), rawRight[(i + 1)..].Trim());
+                }
+            }
+        }
+
+        return (rawRight, string.Empty);
+    }
+
+    internal readonly record struct Edge(string From, string To, string Label = "");
 
     [GeneratedRegex(@"-+>")]
     private static partial Regex ArrowRegex();
@@ -491,9 +602,6 @@ public static partial class ChatD2Diagram
 
     [GeneratedRegex(@";(?=\s*[A-Za-z])")]
     private static partial Regex StatementBreakRegex();
-
-    [GeneratedRegex(@"(?<!\n)(?:(?<=px|em|#[0-9A-Fa-f]{3,8}|[\s,;\]})])|(?<![A-Za-z0-9_]))style\s+", RegexOptions.IgnoreCase)]
-    private static partial Regex StyleBreakRegex();
 
     [GeneratedRegex(@"(?<!\n)subgraph\s+", RegexOptions.IgnoreCase)]
     private static partial Regex SubgraphBreakRegex();

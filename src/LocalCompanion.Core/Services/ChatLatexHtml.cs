@@ -250,7 +250,7 @@ public static partial class ChatLatexHtml
     private static string ReplaceFrac(string text)
     {
         var t = text;
-        for (var n = 0; n < 8; n++)
+        for (var n = 0; n < 64; n++)
         {
             var at = t.IndexOf("\\frac", StringComparison.Ordinal);
             if (at < 0)
@@ -271,14 +271,34 @@ public static partial class ChatLatexHtml
     private static string ReplaceSqrt(string text)
     {
         var t = text;
-        for (var n = 0; n < 8; n++)
+        for (var n = 0; n < 64; n++)
         {
             var at = t.IndexOf("\\sqrt", StringComparison.Ordinal);
             if (at < 0)
                 return t;
-            if (!TryReadBrace(t, at + 5, out var inner, out var end))
+
+            var cursor = at + 5;
+            while (cursor < t.Length && char.IsWhiteSpace(t[cursor]))
+                cursor++;
+
+            string? rootIndex = null;
+            if (cursor < t.Length && t[cursor] == '[')
+            {
+                var closeBracket = t.IndexOf(']', cursor + 1);
+                if (closeBracket > cursor)
+                {
+                    rootIndex = t[(cursor + 1)..closeBracket].Trim();
+                    cursor = closeBracket + 1;
+                }
+            }
+
+            if (!TryReadBrace(t, cursor, out var inner, out var end))
                 return t;
-            t = t[..at] + "√(" + ToMathHtmlEscaped(inner) + ")" + t[(end + 1)..];
+
+            var prefix = string.IsNullOrEmpty(rootIndex)
+                ? "√("
+                : "<sup>" + ToMathHtmlEscaped(rootIndex) + "</sup>√(";
+            t = t[..at] + prefix + ToMathHtmlEscaped(inner) + ")" + t[(end + 1)..];
         }
 
         return t;

@@ -35,7 +35,14 @@ public sealed class WinRtWordSegmenter : IRagWordSegmenter
             var words = new List<string>();
             foreach (var segment in _segmenter.GetTokens(text))
             {
-                var word = segment.Text.Trim();
+                // segment.Text on ja-JP strips long vowels and enlarges small kana (e.g. テンプレート -> テンプレト).
+                var span = segment.SourceTextSegment;
+                var start = (int)span.StartPosition;
+                var length = (int)span.Length;
+                var raw = start >= 0 && length > 0 && start + length <= text.Length
+                    ? text.Substring(start, length)
+                    : segment.Text;
+                var word = raw.Trim();
                 if (word.Length < 2 || !LooksLikeContentWord(word))
                     continue;
                 words.Add(word);

@@ -224,4 +224,17 @@ public sealed class ChatLatexHtmlTests
         Assert.Contains("⊤", top, StringComparison.Ordinal);
         Assert.DoesNotContain("→p", top, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void ToMathHtml_NthRootAndManyFractions_AreRendered()
+    {
+        var cube = ChatLatexHtml.ToMathHtml(@"\sqrt[3]{8}");
+        var tenFracs = string.Join(" + ", Enumerable.Repeat(@"\frac{1}{2}", 10));
+        var html = ChatLatexHtml.ToMathHtml(tenFracs);
+
+        Assert.Contains("<sup>3</sup>", cube, StringComparison.Ordinal);
+        Assert.Contains("√(", cube, StringComparison.Ordinal);
+        Assert.DoesNotContain("[3]", cube, StringComparison.Ordinal);
+        Assert.DoesNotContain(@"\frac", html, StringComparison.Ordinal);
+    }
 }

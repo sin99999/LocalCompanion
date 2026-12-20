@@ -14,7 +14,7 @@ public sealed class RagSqliteGraph
     public const string BuiltAtKey = "graph_built_at";
 
     /// <summary>抽出・束ね方が変わったら上げる。<see cref="BuiltVersionKey"/> と違えば起動時に作り直す。</summary>
-    public const string BuildVersion = "3";
+    public const string BuildVersion = "4";
 
     public void EnsureTables(SqliteConnection conn)
     {

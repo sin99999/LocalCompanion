@@ -216,4 +216,23 @@ public sealed class ChatD2DiagramTests
         Assert.Contains("#ffffff", svg, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(">dark<", svg, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void ToSvg_SpaceBeforeStyleInsideLabel_StaysIntact()
+    {
+        var svg = ChatD2Diagram.ToSvg("A[\"guide style sheet\"] -> B[\"end\"]");
+
+        Assert.Contains("guide style sheet", svg, StringComparison.Ordinal);
+        Assert.Contains("end", svg, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ToSvg_D2EdgeLabel_IsRendered()
+    {
+        var svg = ChatD2Diagram.ToSvg("A[\"開始\"] -> B[\"終了\"]: 原因");
+
+        Assert.Contains("開始", svg, StringComparison.Ordinal);
+        Assert.Contains("終了", svg, StringComparison.Ordinal);
+        Assert.Contains("原因", svg, StringComparison.Ordinal);
+    }
 }
