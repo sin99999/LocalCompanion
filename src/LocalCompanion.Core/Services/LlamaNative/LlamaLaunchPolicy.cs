@@ -2,7 +2,11 @@
 
 namespace LocalCompanion.Services.LlamaNative;
 
-internal readonly record struct LlamaDraftCandidate(string FullPath, string FileName, long SizeBytes);
+internal readonly record struct LlamaDraftCandidate(
+    string FullPath,
+    string FileName,
+    long SizeBytes,
+    GgufModelMeta? Meta = null);
 
 internal readonly record struct LlamaLaunchDecision(string ProfileName, IReadOnlyList<string> ExtraArgs);
 
@@ -35,7 +39,8 @@ internal static class LlamaLaunchPolicy
         long modelSizeBytes,
         bool hasUsableGpu,
         IReadOnlyList<LlamaDraftCandidate> draftCandidates,
-        LlamaDraftCliSupport? draftCli = null)
+        LlamaDraftCliSupport? draftCli = null,
+        GgufModelMeta? mainMeta = null)
     {
         if (!enabled)
             return new LlamaLaunchDecision("off", []);
@@ -51,7 +56,8 @@ internal static class LlamaLaunchPolicy
                 hasUsableGpu,
                 modelFileName,
                 modelSizeBytes,
-                draftCandidates)
+                draftCandidates,
+                mainMeta)
             : null;
 
         var args = new List<string>();
@@ -66,7 +72,7 @@ internal static class LlamaLaunchPolicy
             args.AddRange(["-md", draft.Value.FullPath]);
             if (cli.MaxTokensArg is string maxFlag)
                 args.AddRange([maxFlag, DraftMaxTokens.ToString()]);
-            if (cli.SupportsDraftSimpleSpecType && !LlamaMtpSupport.ShouldEnable(modelFileName))
+            if (cli.SupportsDraftSimpleSpecType && !LlamaMtpSupport.ShouldEnable(modelFileName, mainMeta))
                 args.AddRange(["--spec-type", "draft-simple"]);
         }
 
@@ -153,7 +159,8 @@ internal static class LlamaLaunchPolicy
         bool hasUsableGpu,
         string mainFileName,
         long mainSizeBytes,
-        IReadOnlyList<LlamaDraftCandidate> candidates)
+        IReadOnlyList<LlamaDraftCandidate> candidates,
+        GgufModelMeta? mainMeta = null)
     {
         if (!hasUsableGpu || candidates.Count == 0)
             return null;
@@ -162,34 +169,54 @@ internal static class LlamaLaunchPolicy
         if (!HasDraftHeadroom(hardware, mainSizeBytes))
             return null;
 
-        var family = FamilyKey(mainFileName);
-        if (string.IsNullOrEmpty(family))
-            return null;
-
-        LlamaDraftCandidate? namedDraft = null;
-        LlamaDraftCandidate? smallest = null;
+        LlamaDraftCandidate? picked = null;
         foreach (var item in candidates)
         {
             if (LooksLikeMmproj(item.FileName))
                 continue;
             if (item.SizeBytes <= 0 || item.SizeBytes >= mainSizeBytes)
                 continue;
-            if (!FamilyKey(item.FileName).Equals(family, StringComparison.Ordinal))
+            if (!IsMarkedDraft(item))
+                continue;
+            if (!AreDraftMetaCompatible(mainFileName, mainMeta, item))
                 continue;
             if (!DraftFitsLeftover(hardware, mainSizeBytes, item.SizeBytes))
                 continue;
 
-            if (item.FileName.Contains("draft", StringComparison.OrdinalIgnoreCase))
-            {
-                if (namedDraft is null || item.SizeBytes < namedDraft.Value.SizeBytes)
-                    namedDraft = item;
-            }
-
-            if (smallest is null || item.SizeBytes < smallest.Value.SizeBytes)
-                smallest = item;
+            if (picked is null || item.SizeBytes < picked.Value.SizeBytes)
+                picked = item;
         }
 
-        return namedDraft ?? smallest;
+        return picked;
+    }
+
+    private static bool IsMarkedDraft(LlamaDraftCandidate item) =>
+        item.FileName.Contains("draft", StringComparison.OrdinalIgnoreCase)
+        || (item.Meta?.GeneralType?.Contains("draft", StringComparison.OrdinalIgnoreCase) == true);
+
+    private static bool AreDraftMetaCompatible(
+        string mainFileName,
+        GgufModelMeta? mainMeta,
+        LlamaDraftCandidate candidate)
+    {
+        if (mainMeta?.Architecture is { Length: > 0 } mainArch
+            && candidate.Meta?.Architecture is { Length: > 0 } draftArch)
+        {
+            if (!string.Equals(mainArch, draftArch, StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (mainMeta.TokenizerModel is { Length: > 0 } mainTok
+                && candidate.Meta.TokenizerModel is { Length: > 0 } draftTok
+                && !string.Equals(mainTok, draftTok, StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (mainMeta.BlockCount is > 0 && candidate.Meta.BlockCount is > 0
+                && candidate.Meta.BlockCount > mainMeta.BlockCount)
+                return false;
+            return true;
+        }
+
+        var family = FamilyKey(mainFileName);
+        return !string.IsNullOrEmpty(family)
+            && FamilyKey(candidate.FileName).Equals(family, StringComparison.Ordinal);
     }
 
     internal static IReadOnlyList<LlamaDraftCandidate> ListDraftCandidates(
@@ -247,7 +274,11 @@ internal static class LlamaLaunchPolicy
                     continue;
                 }
 
-                result.Add(new LlamaDraftCandidate(full, Path.GetFileName(full), size));
+                result.Add(new LlamaDraftCandidate(
+                    full,
+                    Path.GetFileName(full),
+                    size,
+                    GgufHeaderReader.TryRead(full)));
             }
         }
 

@@ -309,6 +309,106 @@ public sealed class LlamaLaunchPolicyTests
     }
 
     [Fact]
+    public void TryPickDraft_SkipsOrdinarySmallerModelWithoutDraftMark()
+    {
+        var picked = LlamaLaunchPolicy.TryPickDraft(
+            Gpu(vramGb: 16),
+            LlamaLaunchPolicy.VramBand.Plenty,
+            hasUsableGpu: true,
+            "gemma-4-E4B-it-Q4_K_XL.gguf",
+            Gb(3.96),
+            [
+                new(@"D:\models\gemma-4-E2B-it-UD-Q3_K_XL.gguf", "gemma-4-E2B-it-UD-Q3_K_XL.gguf", Gb(2.72)),
+            ]);
+
+        Assert.Null(picked);
+    }
+
+    [Fact]
+    public void TryPickDraft_RejectsMismatchedGgufArchitectureOrTokenizer()
+    {
+        var mainMeta = new GgufModelMeta("gemma4", "gemma4", "12B", 48, 0, "model");
+        var wrongArch = new GgufModelMeta("qwen35", "gemma4", "0.5B", 16, 0, "model");
+        var wrongTok = new GgufModelMeta("gemma4", "gpt2", "0.5B", 16, 0, "model");
+
+        var picked = LlamaLaunchPolicy.TryPickDraft(
+            Gpu(vramGb: 24),
+            LlamaLaunchPolicy.VramBand.Plenty,
+            hasUsableGpu: true,
+            "gemma-4-12B-it.gguf",
+            Gb(7),
+            [
+                new(@"D:\models\gemma-4-wrong-arch-draft.gguf", "gemma-4-wrong-arch-draft.gguf", Gb(1), wrongArch),
+                new(@"D:\models\gemma-4-wrong-tok-draft.gguf", "gemma-4-wrong-tok-draft.gguf", Gb(1), wrongTok),
+            ],
+            mainMeta);
+
+        Assert.Null(picked);
+    }
+
+    [Fact]
+    public void TryPickDraft_RejectsDraftWithMoreLayersThanMain()
+    {
+        var mainMeta = new GgufModelMeta("gemma4", "gemma4", "26B-A4B", 30, 0, "model");
+        var deeperDraft = new GgufModelMeta("gemma4", "gemma4", "4.6B", 35, 0, "model");
+
+        var picked = LlamaLaunchPolicy.TryPickDraft(
+            Gpu(vramGb: 24),
+            LlamaLaunchPolicy.VramBand.Plenty,
+            hasUsableGpu: true,
+            "gemma-4-26B-A4B-it.gguf",
+            Gb(13),
+            [
+                new(@"D:\models\gemma-4-E2B-draft.gguf", "gemma-4-E2B-draft.gguf", Gb(2.7), deeperDraft),
+            ],
+            mainMeta);
+
+        Assert.Null(picked);
+    }
+
+    [Fact]
+    public void TryPickDraft_AllowsCompatibleGgufDraftWithDifferentFilePrefix()
+    {
+        var mainMeta = new GgufModelMeta("gemma4", "gemma4", "12B", 48, 0, "model");
+        var draftMeta = new GgufModelMeta("gemma4", "gemma4", "0.5B", 16, 0, "model");
+
+        var picked = LlamaLaunchPolicy.TryPickDraft(
+            Gpu(vramGb: 24),
+            LlamaLaunchPolicy.VramBand.Plenty,
+            hasUsableGpu: true,
+            "renamed-main.gguf",
+            Gb(7),
+            [
+                new(@"D:\models\tiny-helper-draft.gguf", "tiny-helper-draft.gguf", Gb(0.5), draftMeta),
+            ],
+            mainMeta);
+
+        Assert.NotNull(picked);
+        Assert.Equal("tiny-helper-draft.gguf", picked.Value.FileName);
+    }
+
+    [Fact]
+    public void TryPickDraft_AllowsGeneralTypeDraftWithoutDraftInFileName()
+    {
+        var mainMeta = new GgufModelMeta("gemma4", "gemma4", "12B", 48, 0, "model");
+        var draftMeta = new GgufModelMeta("gemma4", "gemma4", "0.5B", 16, 0, "draft");
+
+        var picked = LlamaLaunchPolicy.TryPickDraft(
+            Gpu(vramGb: 24),
+            LlamaLaunchPolicy.VramBand.Plenty,
+            hasUsableGpu: true,
+            "gemma-4-12B-it.gguf",
+            Gb(7),
+            [
+                new(@"D:\models\gemma-4-tiny-helper.gguf", "gemma-4-tiny-helper.gguf", Gb(0.5), draftMeta),
+            ],
+            mainMeta);
+
+        Assert.NotNull(picked);
+        Assert.Equal("gemma-4-tiny-helper.gguf", picked.Value.FileName);
+    }
+
+    [Fact]
     public void TryPickDraft_SkipsMmprojAndOtherFamily()
     {
         var picked = LlamaLaunchPolicy.TryPickDraft(

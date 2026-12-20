@@ -18,6 +18,10 @@ internal static class LlamaMtpSupport
         return false;
     }
 
-    internal static bool ShouldEnable(string? modelFileName) =>
-        LooksCapable(modelFileName);
+    internal static bool ShouldEnable(string? modelFileName, GgufModelMeta? meta = null)
+    {
+        if (meta?.NextNPredictLayers is int layers)
+            return layers > 0;
+        return LooksCapable(modelFileName);
+    }
 }

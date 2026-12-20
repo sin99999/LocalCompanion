@@ -28,4 +28,14 @@ public sealed class LlamaMtpSupportTests
     {
         Assert.True(LlamaMtpSupport.ShouldEnable("Huihui-Qwen3.8-27B-ablitrated-UD-IQ2_S-MTP.gguf"));
     }
+
+    [Fact]
+    public void ShouldEnable_PrefersGgufNextNPredictLayersOverFileName()
+    {
+        var hasMtp = new GgufModelMeta("qwen35", "gpt2", "9B", 33, NextNPredictLayers: 1, "model");
+        var noMtp = new GgufModelMeta("qwen35", "gpt2", "9B", 33, NextNPredictLayers: 0, "model");
+
+        Assert.True(LlamaMtpSupport.ShouldEnable("renamed-model.gguf", hasMtp));
+        Assert.False(LlamaMtpSupport.ShouldEnable("fake-MTP-name.gguf", noMtp));
+    }
 }

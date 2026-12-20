@@ -77,6 +77,12 @@ public static class LlamaServerNativeHost
         var managedMarker = LlamaManagedMarker.ResolvePath(toolsDir);
         var configuredGpuLayers = hasUsableGpu ? Math.Max(0, settings.GpuLayers) : 0;
         var modelFolders = extraFolders.Prepend(modelsDir).ToList();
+        var mainMeta = GgufHeaderReader.TryRead(modelPath);
+        if (mainMeta is not null)
+        {
+            StartupLog.Write(
+                $"gguf meta arch={mainMeta.Architecture ?? "?"} layers={mainMeta.BlockCount?.ToString() ?? "?"} mtp={mainMeta.NextNPredictLayers?.ToString() ?? "0"}");
+        }
         var draftCandidates = LlamaLaunchPolicy.ListDraftCandidates(modelPath, modelFolders);
         var draftCli = LlamaDraftCli.Probe(exe);
         var launchDecision = LlamaLaunchPolicy.Build(
@@ -87,7 +93,8 @@ public static class LlamaServerNativeHost
             modelSizeBytes,
             hasUsableGpu,
             draftCandidates,
-            draftCli);
+            draftCli,
+            mainMeta);
         if (settings.AutoLaunchTune)
             NativeLog.WriteKeyLogOnly("Startup.LaunchTune", launchDecision.ProfileName);
         if (settings.AutoLaunchTune && !launchDecision.ExtraArgs.Contains("-md"))
@@ -100,12 +107,13 @@ public static class LlamaServerNativeHost
                 modelSizeBytes,
                 hasUsableGpu,
                 draftCandidates,
-                LlamaDraftCliSupport.AssumeCurrent);
+                LlamaDraftCliSupport.AssumeCurrent,
+                mainMeta);
             if (wantedDraft.ExtraArgs.Contains("-md"))
                 NativeLog.WriteKeyLogOnly("Startup.DraftSkippedCli");
         }
 
-        var useDraftMtp = LlamaMtpSupport.ShouldEnable(Path.GetFileName(modelPath));
+        var useDraftMtp = LlamaMtpSupport.ShouldEnable(Path.GetFileName(modelPath), mainMeta);
         var modelKey = modelPath.ToLowerInvariant()
             + "|" + (mmprojPath ?? "").ToLowerInvariant()
             + "|ngl=" + configuredGpuLayers
